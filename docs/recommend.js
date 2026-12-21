@@ -36,7 +36,7 @@ const examples = {
   사진: "사진 사진찍기 포토존 인생샷 셀카 풍경 감성 예쁜곳 인스타 인증샷",
   산책: "산책 걷기 걷고 걷자 바깥 야외 거리 골목 둘러보기 구경 풍경",
   쇼핑: "쇼핑 굿즈 기념품 선물 소품 구경 사기 살만한",
-  체험: "체험 이색 데이트 보드게임 게임 놀거리 놀고싶어 친구랑 놀기 활동",
+  체험: "체험 이색 데이트 보드게임 게임 놀거리 놀고 놀기 활동",
   전시: "전시 박물관 미술관 예술 역사 문화 관람 건축 전시회",
 };
 const grams = (s) =>
@@ -59,7 +59,7 @@ for (const [, tokens] of corpus)
   for (const t of tokens) df.set(t, (df.get(t) || 0) + 1);
 const weight = (t) => t.length * Math.log(1 + corpus.length / df.get(t));
 function infer(s) {
-  const input = new Set(grams(s));
+  const input = new Set(grams(s.replace(/싶어|싶은|싶다|친구랑|하고|먹고/g, " ")));
   const ranks = corpus
     .map(([tag, tokens]) => {
       let dot = 0,
@@ -80,7 +80,7 @@ function infer(s) {
 function score(p, tags = picks) {
   const matched = tags.filter((t) => p.tags.includes(t));
   const fit = tags.length
-    ? Math.round((50 * matched.length) / Math.min(tags.length, 2))
+    ? Math.min(50, Math.round((50 * matched.length) / Math.min(tags.length, 2)))
     : 25;
   const history = stops.filter(
     (q) => hearts.has(q.id) || reviews[q.id]?.stars >= 4,

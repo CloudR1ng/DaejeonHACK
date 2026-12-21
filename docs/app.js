@@ -91,7 +91,7 @@ $("modal").onclick = (e) => {
 const map = L.map("map", {
   zoomControl: false,
   attributionControl: false,
-  minZoom: 15,
+  minZoom: 14.5,
   maxZoom: 19,
   zoomSnap: 0.25,
   zoomDelta: 0.75,
@@ -208,10 +208,11 @@ function pins(points, order = false, selected = -1) {
     const fixed = p.id < 2,
       current = selected === p.id;
     const w = p.name.length * 12 + 24;
+    const screenX = map.layerPointToContainerPoint(c).x;
     const canLabel =
       fixed ||
       current ||
-      (!groups.some(
+      (screenX >= w / 2 && screenX <= map.getSize().x - w / 2 && !groups.some(
         (g) =>
           g.p !== p &&
           Math.abs(g.c.x - c.x) < w / 2 + 20 &&
@@ -483,7 +484,9 @@ function render(auto = true) {
           p.cat +
           " <span>· 도보 " +
           walk(start, p.id) +
-          "분</span></small><strong>" +
+          "분</span>" +
+          (picks.length ? " · 맞춤 " + score(p).total + "점" : "") +
+          "</small><strong>" +
           p.name +
           '</strong><span class="line">' +
           p.desc +
