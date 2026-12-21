@@ -191,114 +191,213 @@ function fit(points) {
 function pins(points, order = false, selected = -1) {
   markers.clearLayers();
   traces.clearLayers();
-  let groups = [];
-  for (const p of points) {
-    let c = map.latLngToLayerPoint(p.xy);
-    let group = groups.find(
-      (g) => !order && p.id > 1 && c.distanceTo(g.c) < 39,
+  const size = map.getSize();
+  const small = size.x < 600;
+  const busy = !order && points.length > 8 && map.getZoom() < 18.5;
+  const groups = [];
+  const priority = (p) => (p.id < 2 ? 0 : p.meta.label ? 1 : 2);
+  const entries = points.map((p) => ({
+    p,
+    xy: map.latLngToContainerPoint(p.xy),
+    members: [p],
+  }));
+  // Only dense areas need clusters. Pairs keep two independent click targets.
+  const pending = entries.filter((e) => busy && priority(e.p) === 2);
+  while (pending.length) {
+    const entry = pending.shift();
+    const near = pending.filter(
+      (e) => entry.xy.distanceTo(e.xy) < (small ? 38 : 43),
     );
-    if (group) {
-      group.ids.push(p.id);
-      continue;
+    if (near.length >= 2) {
+      for (const e of near) {
+        pending.splice(pending.indexOf(e), 1);
+        entry.members.push(e.p);
+        e.absorbed = true;
+      }
     }
-    groups.push({ p, c, ids: [p.id] });
   }
-  const areas = [];
-  for (const { p, c, ids } of groups) {
+  const obstacles = [];
+  const mapRect = $("map").getBoundingClientRect();
+  for (const node of [
+    $("origin"),
+    $("about"),
+    document.querySelector(".toolbar"),
+  ]) {
+    const r = node.getBoundingClientRect();
+    obstacles.push([
+      r.left - mapRect.left,
+      r.top - mapRect.top,
+      r.right - mapRect.left,
+      r.bottom - mapRect.top,
+    ]);
+  }
+  const box = (x, y, w, h) => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+  function free(r) {
+    return (
+      r[0] > 2 &&
+      r[1] > 2 &&
+      r[2] < size.x - 2 &&
+      r[3] < size.y - 16 &&
+      !obstacles.some(
+        (b) =>
+          r[0] < b[2] + 3 &&
+          r[2] > b[0] - 3 &&
+          r[1] < b[3] + 3 &&
+          r[3] > b[1] - 3,
+      )
+    );
+  }
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const layout = entries
+    .filter((e) => !e.absorbed)
+    .sort(
+      (a, b) =>
+        priority(a.p) - priority(b.p) || b.members.length - a.members.length,
+    );
+  for (const { p, xy, members } of layout) {
+    if (xy.x < -12 || xy.y < -12 || xy.x > size.x + 12 || xy.y > size.y + 12)
+      continue;
     const fixed = p.id < 2,
-      current = selected === p.id;
-    const w = p.name.length * 12 + 24;
-    const screenX = map.layerPointToContainerPoint(c).x;
-    const canLabel =
-      fixed ||
-      current ||
-      (screenX >= w / 2 && screenX <= map.getSize().x - w / 2 && !groups.some(
-        (g) =>
-          g.p !== p &&
-          Math.abs(g.c.x - c.x) < w / 2 + 20 &&
-          Math.abs(g.c.y - c.y - 17) < 30,
-      ) &&
-        !areas.some(
-          ([x, y, b]) =>
-            Math.abs(x - c.x) < (b + w) / 2 && Math.abs(y - c.y) < 25,
-        ));
-    if (canLabel) areas.push([c.x, c.y, w]);
-    const html =
-      '<span aria-hidden="true" class="pin c' +
-      cats.indexOf(p.cat) +
-      (fixed ? " fixed" : "") +
-      (current ? " current" : "") +
-      '">' +
-      (order && !fixed && selected < 0
+      current = selected === p.id,
+      cluster = members.length > 1;
+    const named =
+      !cluster && (fixed || current || p.meta.label || points.length <= 7);
+    const sz = fixed ? 38 : small ? 29 : 33;
+    const width = named
+      ? Math.max(sz, Math.min(170, p.name.length * (small ? 11 : 12) + 16))
+      : sz;
+    const extra = named ? 21 : 0;
+    const candidates = [];
+    const check = (dx, dy) => {
+      const x = clamp(xy.x + dx, width / 2 + 4, size.x - width / 2 - 4);
+      const y = clamp(xy.y + dy, sz / 2 + 3, size.y - sz / 2 - extra - 19);
+      const r = box(x, y + extra / 2, width, sz + extra);
+      if (free(r))
+        candidates.push({
+          x,
+          y,
+          r,
+          dist: Math.hypot(x - xy.x, y - xy.y + sz / 2),
+        });
+    };
+    check(0, -sz / 2);
+    for (
+      let radius = 12;
+      radius < Math.max(size.x, size.y) && !candidates.length;
+      radius += 8
+    ) {
+      for (let j = 0; j < 16; j++) {
+        const a = (j * Math.PI) / 8;
+        check(radius * Math.sin(a), -sz / 2 - radius * Math.cos(a));
+      }
+    }
+    const best = candidates.sort((a, b) => a.dist - b.dist)[0];
+    if (!best) continue;
+    obstacles.push(best.r);
+    groups.push({
+      p,
+      members,
+      xy,
+      fixed,
+      current,
+      cluster,
+      named,
+      sz,
+      ...best,
+    });
+  }
+  for (const {
+    p,
+    members,
+    xy,
+    fixed,
+    current,
+    cluster,
+    named,
+    sz,
+    x,
+    y,
+  } of groups) {
+    const dx = Math.round(x - xy.x),
+      dy = Math.round(y - xy.y);
+    let label = named;
+    if (!label && !cluster) {
+      const r = box(x, y + sz / 2 + 14, p.name.length * 12 + 14, 19);
+      if (free(r)) {
+        obstacles.push(r);
+        label = true;
+      }
+    }
+    const color = cluster
+      ? "many"
+      : fixed
+        ? "fixed"
+        : "c" + cats.indexOf(p.cat);
+    const title = cluster
+      ? members.length + "곳 확대 · " + members.map((q) => q.name).join(", ")
+      : p.name;
+    const content = cluster
+      ? "<strong>" + members.length + "</strong>"
+      : order && !fixed && selected < 0
         ? "<strong>" + points.indexOf(p) + "</strong>"
         : p.id === 0
           ? '<img src="loaf.svg" alt="">'
-          : ico(p.icon, 18)) +
-      (ids.length > 1 ? "<b>" + ids.length + "</b>" : "") +
+          : ico(p.icon, small ? 15 : 18);
+    const html =
+      '<span class="marker-wrap ' +
+      color +
+      (current ? " current" : "") +
+      '" style="--side:' +
+      sz +
+      "px;left:" +
+      dx +
+      "px;top:" +
+      dy +
+      'px">' +
+      '<span class="bubble">' +
+      content +
       "</span>" +
-      (canLabel
-        ? '<span class="caption ' +
-          (fixed ? "mainCap" : "") +
-          '">' +
-          p.name +
-          "</span>"
-        : "");
+      (label ? '<span class="map-name">' + safe(p.name) + "</span>" : "") +
+      "</span>";
+    if (Math.hypot(dx, dy) > sz / 2 + 3) {
+      const end = map.containerPointToLatLng([x, y]);
+      const stroke =
+        cluster || fixed
+          ? "#54504c"
+          : ["", "#d75122", "#745bc4", "#118766"][cats.indexOf(p.cat)];
+      L.polyline([p.xy, end], {
+        color: stroke,
+        weight: 1.65,
+        opacity: 0.85,
+        interactive: false,
+      }).addTo(traces);
+      L.circleMarker(p.xy, {
+        radius: 3,
+        color: "#fff",
+        weight: 1,
+        fillColor: stroke,
+        fillOpacity: 1,
+        interactive: false,
+      }).addTo(traces);
+    }
     const marker = L.marker(p.xy, {
       icon: div(html),
-      title: p.name,
-      zIndexOffset: fixed || current ? 1000 : 0,
+      title,
+      zIndexOffset: named ? 1000 : 0,
     }).addTo(markers);
-    marker
-      .getElement()
-      .setAttribute(
-        "aria-label",
-        p.name + (ids.length > 1 ? " 외 " + (ids.length - 1) + "곳" : ""),
-      );
+    marker.getElement().setAttribute("aria-label", title);
     marker.on("click", () => {
-      if (fixed && ids.length === 1) {
+      if (cluster) {
+        const bounds = L.latLngBounds(members.map((m) => m.xy));
+        const zoom = Math.max(
+          map.getZoom() + 1.75,
+          map.getBoundsZoom(bounds, false, [125, 140]),
+        );
+        map.setView(bounds.getCenter(), Math.min(19, zoom), { animate: false });
+      } else if (fixed) {
         if (order) notice(p.name);
         else chooseStart();
-        return;
-      }
-      if (fixed) {
-        modal(
-          p.name + " 주변",
-          '<button class="choice" onclick="chooseStart()">출발지 선택 ' +
-            ico("MapPin") +
-            "</button>" +
-            ids
-              .slice(1)
-              .map(
-                (i) =>
-                  '<button class="choice" onclick="$(\'modal\').close();detail(' +
-                  i +
-                  ')">' +
-                  places[i].name +
-                  ico("ChevronRight") +
-                  "</button>",
-              )
-              .join(""),
-        );
-        return;
-      }
-      if (ids.length > 1) {
-        modal(
-          "가까이 있는 장소",
-          ids
-            .map(
-              (i) =>
-                '<button class="choice" onclick="$(\'modal\').close();detail(' +
-                i +
-                ')">' +
-                places[i].name +
-                ico("ChevronRight") +
-                "</button>",
-            )
-            .join(""),
-        );
-        return;
-      }
-      detail(p.id);
+      } else detail(p.id);
     });
   }
   if (order)
@@ -324,7 +423,7 @@ function refresh(points, order = false, selected = -1, auto = true) {
   if (auto) fit(points);
   pins(points, order, selected);
 }
-map.on("zoomend", () => pins(mapPoints, ordered, chosen));
+map.on("moveend resize", () => pins(mapPoints, ordered, chosen));
 $("zin").innerHTML = ico("Plus");
 $("zin").onclick = () => map.zoomIn(0.75);
 $("zout").innerHTML = ico("Minus");
@@ -376,6 +475,7 @@ $("home").onclick = reset;
 $("saved").onclick = () => {
   saved = !saved;
   cat = 0;
+  subcat = "";
   $("query").value = "";
   showList();
 };
@@ -384,6 +484,7 @@ $("sort").onchange = () => render(false);
 function reset() {
   saved = false;
   cat = 0;
+  subcat = "";
   picks = [];
   $("query").value = "";
   $("sort").selectedIndex = 0;
@@ -428,8 +529,30 @@ function showList() {
   $("explore").hidden = false;
   render();
 }
+let subcat = "";
+const subcats = [
+  [],
+  ["전통시장", "칼국수", "한식", "분식"],
+  ["보드게임", "볼링", "방탈출", "오락실", "만화"],
+  ["디저트", "커피", "그림", "휴식"],
+];
+function pickCategory(i) {
+  cat = i;
+  subcat = "";
+  render();
+}
+function quick(t) {
+  subcat = subcat === t ? "" : t;
+  render();
+}
 function render(auto = true) {
   header();
+  $("quick").innerHTML = subcats[cat]
+    .map(
+      (t) =>
+        `<button aria-pressed="${subcat === t}" onclick="quick('${t}')">${t}</button>`,
+    )
+    .join("");
   $("cats").innerHTML = cats
     .map(
       (k, i) =>
@@ -437,9 +560,9 @@ function render(auto = true) {
         (i === cat) +
         '" class="c' +
         i +
-        '" onclick="cat=' +
+        '" onclick="pickCategory(' +
         i +
-        ';render()">' +
+        ')">' +
         (i ? ico(["", "Utensils", "Camera", "Coffee"][i], 16) : "") +
         k +
         "</button>",
@@ -454,8 +577,19 @@ function render(auto = true) {
   visible = stops.filter(
     (p) =>
       (!saved || hearts.has(p.id)) &&
-      (!cat || p.cat === cats[cat]) &&
-      [p.name, p.cat, p.address, p.desc, ...p.tags]
+      (!cat ||
+        p.cat === cats[cat] ||
+        (cat === 2 && p.tags.includes("보드게임"))) &&
+      (!subcat || p.tags.includes(subcat)) &&
+      [
+        p.name,
+        p.cat,
+        p.address,
+        p.desc,
+        ...p.tags,
+        p.tags.includes("보드게임") ? "보드게임카페" : "",
+        p.tags.includes("볼링") ? "볼링장" : "",
+      ]
         .join("")
         .replaceAll(" ", "")
         .includes(q),
@@ -506,7 +640,11 @@ function render(auto = true) {
       (saved ? "조건에 맞는 저장 장소가 없어요" : "검색 결과가 없어요") +
       '</h3><button class="soft" onclick="reset()">전체 장소 보기</button></div>';
   $("list").scrollTop = 0;
-  refresh([places[start], places[1 - start], ...visible], false, -1, auto);
+  refresh([places[start], places[1 - start], ...visible], false, -1, false);
+  if (auto) {
+    fit((q || subcat) && visible.length ? visible : mapPoints);
+    pins(mapPoints, ordered, chosen);
+  }
 }
 function tagButtons(target) {
   const arr = target === "picks" ? picks : planTags;

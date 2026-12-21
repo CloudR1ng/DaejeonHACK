@@ -408,9 +408,7 @@ article .heart {
 .toolbar button:hover {
   background: #fff6ed;
 }
-.geo span,
-.caption,
-.pin {
+.geo span {
   position: absolute;
   white-space: nowrap;
 }
@@ -430,83 +428,96 @@ article .heart {
   font-size: 13px;
   letter-spacing: 0;
 }
-.pin {
-  transform: translate(-50%, -100%);
-  width: 36px;
-  height: 36px;
-  bottom: -36px;
-  background: var(--color);
-  color: white;
-  border: 2.5px solid white;
-  border-radius: 50% 50% 50% 6px;
-  rotate: -45deg;
-  transform-origin: 0 0;
-  box-shadow: 0 2px 5px #36261340;
-}
-.pin {
+.marker-wrap {
+  position: absolute;
   display: grid;
   place-items: center;
-  transform: translate(-50%, -100%) rotate(-45deg);
-  rotate: none;
-  transform-origin: 50% 50%;
-  bottom: auto;
-  top: -5px;
-  font-size: 15px;
+  width: var(--side);
+  height: var(--side);
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
 }
-.pin > * {
-  transform: rotate(45deg);
-}
-.pin b {
-  position: absolute;
-  right: -11px;
-  top: 6px;
-  background: var(--ink);
-  border: 1px solid white;
-  width: 19px;
-  border-radius: 20px;
-  font-size: 11px;
-  line-height: 17px;
-}
-.pin.fixed {
-  background: #352c26;
+.bubble {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid white;
+  border-radius: 50%;
   color: white;
-  width: 42px;
-  height: 42px;
+  background: var(--color);
+  box-shadow: 0 1px 5px #38261944;
 }
-.pin img {
-  width: 33px;
+.marker-wrap.fixed {
+  --color: #382c22;
+}
+.marker-wrap.many {
+  --color: #363537;
+}
+.many .bubble {
+  box-shadow:
+    0 0 0 3px #38313029,
+    0 2px 5px #38261930;
+}
+.bubble img {
+  width: 29px;
+}
+.bubble strong {
+  font-size: 14px;
+  line-height: 1;
+}
+.map-name {
+  position: absolute;
+  top: calc(100% + 3px);
+  padding: 1px 5px;
+  border-radius: 6px;
+  color: #282522;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 17px;
+  background: #fffc;
+}
+.fixed .map-name {
+  background: #382c22;
+  color: #fff;
 }
 .spot:hover,
 .spot:focus {
   z-index: 9999 !important;
 }
-.spot:hover .pin,
-.spot:focus .pin,
-.current {
+.spot:hover .bubble,
+.spot:focus .bubble,
+.current .bubble {
   box-shadow:
-    0 0 0 5px #ff9d5466,
+    0 0 0 4px #ff9d5466,
     0 5px 12px #33271833;
 }
-.caption {
-  transform: translate(-50%, 4px);
-  color: #34302d;
-  font-size: 12px;
-  line-height: 1.4;
-  font-weight: 750;
-  letter-spacing: -0.4px;
-  text-shadow:
-    1px 1px white,
-    -1px -1px white,
-    1px -1px white,
-    -1px 1px white,
-    0 0 5px white;
+#quick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
-.mainCap {
-  background: #352c26;
+#quick:not(:empty) {
+  margin-top: 11px;
+}
+#quick button {
+  font-size: 13px;
+  background: var(--light);
+  padding: 6px 9px;
+  border-radius: 9px;
+}
+#quick button[aria-pressed="true"] {
+  background: #302f2d;
   color: white;
-  text-shadow: none;
-  padding: 4px 9px;
-  border-radius: 8px;
+}
+@media (max-width: 780px) {
+  .map-name {
+    font-size: 11px;
+  }
+  #quick button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
 }
 #map .leaflet-control-attribution a {
   display: inline;
@@ -785,9 +796,6 @@ dialog .spread {
   }
   .geo span {
     font-size: 12px;
-  }
-  .caption {
-    font-size: 11px;
   }
   #map .leaflet-control-attribution {
     margin-bottom: 10px;

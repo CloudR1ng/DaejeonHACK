@@ -26,7 +26,8 @@ for p in nodes:
     _,a,b,c=min((dist(p,c),a,b,c) for a in graph if abs(a[0]-p[0])<.004 and abs(a[1]-p[1])<.004 and a not in nodes for b in graph[a] if b not in nodes for c in [project(p,a,b)])
     edge(a,c);edge(c,b);edge(p,c)
 paths=[]
-for p in nodes:
+vertices={}
+for source,p in enumerate(nodes):
     costs={p:0}; back={}; q=[(0,p)]
     while q:
         w,u=heapq.heappop(q)
@@ -35,10 +36,25 @@ for p in nodes:
             if w+d < costs.get(v,math.inf):
                 costs[v]=w+d; back[v]=u; heapq.heappush(q,(w+d,v))
     row=[]
-    for dest in nodes:
+    for dest in nodes[source:]:
         path=[dest]
         while path[-1]!=p:path.append(back[path[-1]])
-        row.append([round(costs[dest]),path[::-1]])
+        row.append([round(costs[dest]),[vertices.setdefault(v,len(vertices)) for v in reversed(path)]])
     paths.append(row)
-print([(p[0],v[0]) for p,v in zip(places,paths[0])])
-Path('docs/network.js').write_text('// Derived from OpenStreetMap, ODbL 1.0\nconst rawPlaces='+json.dumps(places,ensure_ascii=False)+';\nconst routes='+json.dumps(paths,separators=(',',':'))+';\n',encoding='utf8')
+print(f"{len(nodes)} places, {len(vertices)} unique vertices")
+script="""// Derived from OpenStreetMap, ODbL 1.0
+const rawPlaces=PLACES;
+const routes=(() => {
+ const points=POINTS, upper=PATHS;
+ const matrix=upper.map(()=>[]);
+ upper.forEach((row,i)=>row.forEach(([meters,ids],offset)=>{
+   const line=ids.map(index=>points[index]),j=i+offset;
+   matrix[i][j]=[meters,line];
+   if(i!==j)matrix[j][i]=[meters,[...line].reverse()];
+ }));
+ return matrix;
+})();
+"""
+for key,data in [('POINTS',list(vertices)),('PATHS',paths),('PLACES',places)]:
+    script=script.replace(key,json.dumps(data,ensure_ascii=False,separators=(',',':')))
+Path('docs/network.js').write_text(script,encoding='utf8')

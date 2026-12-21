@@ -18,7 +18,7 @@ function detail(id, auto = true) {
   const p = places[id],
     s = score(p),
     r = reviews[id],
-    src = source[p.src];
+    src = Array.isArray(p.src) ? p.src : source[p.src];
   const tags = p.tags.map((t) => "<span>#" + t + "</span>").join("");
   show(
     (active === "result" ? back("내 코스", "result()") : back()) +
@@ -148,7 +148,7 @@ $("plan").onclick = () => {
   must = null;
   excluded.clear();
   request = "";
-  planTags = [...picks];
+  planTags = [...new Set([...picks, ...(subcat in examples ? [subcat] : [])])];
   only = saved && !!hearts.size;
   planner();
 };
@@ -235,7 +235,9 @@ function result() {
         (i
           ? '<div class="leg">' +
             ico("Footprints", 15) +
-            " 도보 " +
+            (routes[points[i - 1].id][p.id][0] === 0
+              ? " 층간 이동 "
+              : " 도보 ") +
             step +
             "분</div>"
           : "") +
@@ -289,6 +291,18 @@ function result() {
 }
 function art(p) {
   const shape = {
+    Bowling:
+      '<circle cx="42" cy="57" r="28" fill="#8674de"/><circle cx="39" cy="43" r="3"/><circle cx="49" cy="45" r="3"/><circle cx="41" cy="54" r="3"/><path d="M64 81Q57 69 66 52Q74 38 67 27C60 7 91 7 82 27Q75 39 83 52Q92 67 84 81Z" fill="#fffaf0"/><path d="M69 34H80M69 41H80" stroke="#ed693d" stroke-width="5"/>',
+    Dice5:
+      '<g transform="rotate(-10 50 50)"><rect x="25" y="16" width="54" height="54" rx="12" fill="#ff8157"/><rect x="16" y="26" width="54" height="54" rx="12" fill="#fff2c9"/><g fill="#4b392f"><circle cx="30" cy="40" r="3"/><circle cx="56" cy="40" r="3"/><circle cx="43" cy="53" r="3"/><circle cx="30" cy="66" r="3"/><circle cx="56" cy="66" r="3"/></g></g>',
+    KeyRound:
+      '<path d="M31 47V34C31 7 69 7 69 34V47" fill="none" stroke-width="8"/><rect x="17" y="39" width="66" height="42" rx="12" fill="#ffbd50"/><circle cx="50" cy="56" r="5" fill="#62447b"/><path d="M50 57V69" stroke-width="5"/>',
+    Gamepad2:
+      '<path d="M11 62Q13 23 32 27H68Q87 23 89 62Q91 91 66 66H34Q9 91 11 62Z" fill="#fff8e0"/><path d="M24 48H42M33 39V57" stroke-width="6"/><circle cx="65" cy="51" r="5" fill="#ff9c62"/><circle cx="74" cy="40" r="5" fill="#8ac9ca"/>',
+    BookOpen:
+      '<path d="M14 27Q32 20 50 32Q68 20 86 27V77Q69 70 50 81Q31 70 14 77Z" fill="#fff6d8"/><path d="M50 32V80M23 40L40 42M23 51L40 53M61 42L77 40M61 53L77 51" fill="none"/>',
+    Palette:
+      '<path d="M56 58Q84 79 46 81C5 81 3 22 46 18C90 14 100 56 75 54Q54 48 56 58Z" fill="#fff5d1"/><circle cx="30" cy="56" r="7" fill="#60b499"/><circle cx="39" cy="36" r="7" fill="#ff9950"/><circle cx="63" cy="34" r="7" fill="#ed6f75"/>',
     Coffee:
       '<path fill="#fff5df" d="M24 39H75V61Q73 84 49 83T24 61Z"/><path fill="none" d="M75 46Q100 46 87 64L74 68M37 27Q31 21 38 15M52 27Q46 21 53 15"/><ellipse fill="#995337" cx="49" cy="39" rx="25" ry="7"/><path fill="#ff7955" d="M49 71Q30 56 43 55L49 59Q66 47 59 62Z"/>',
     Camera:
