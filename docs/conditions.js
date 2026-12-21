@@ -76,6 +76,9 @@ function facts(p) {
     );
   const menu = menus[p.name];
   if (menu) links.push(link(menu[2], priceText(p) + " · 메뉴 출처 ↗"));
+  if (p.meta.descriptionSource)
+    links.push(link(p.meta.descriptionSource, "메뉴·소개 출처 ↗"));
+  if (p.id === 9) links.push("<small>음식물은 보관할 수 없어요.</small>");
   const bus = transit[p.name];
   if (bus)
     links.push(
@@ -132,32 +135,81 @@ const categoryWords = {
   위생등급: /위생등급|위생인증|식품안심/,
   외지인인기: /외지인인기|외지인맛집/,
 };
-const extraTags = [
-  "놀거리",
-  "먹거리",
-  "커피",
-  "야외",
-  "역사",
-  "만화",
-  "오락실",
-  "그림",
-  "디저트",
-  "한식",
-  "일식",
-  "중식",
-  "돈까스",
-  "만두",
-  "치킨",
-  "분식",
-  "칼국수",
-  "착한가격",
-  "전통업소",
-  "모범음식점",
-  "위생등급",
-  "외지인인기",
+// Optional suggestions, not demographic statistics or rules on admission.
+const profileThemes = {
+  "10대": ["오락실", "보드게임", "사진", "분식"],
+  "20대": ["방탈출", "사진", "볼링", "디저트"],
+  "30대": ["전시", "커피", "체험", "식사"],
+  "40대": ["전통시장", "전시", "산책", "한식"],
+  "50대 이상": ["역사", "휴식", "칼국수", "전통시장"],
+  혼자: ["산책", "전시", "커피", "만화"],
+  친구: ["보드게임", "방탈출", "오락실", "볼링"],
+  연인: ["사진", "디저트", "그림", "산책"],
+  가족: ["전시", "전통시장", "체험", "한식"],
+};
+const tagGroups = [
+  [
+    "먹거리",
+    "Utensils",
+    [
+      "먹거리",
+      "식사",
+      "간식",
+      "한식",
+      "일식",
+      "중식",
+      "칼국수",
+      "돈까스",
+      "분식",
+      "만두",
+      "치킨",
+      "전통시장",
+    ],
+  ],
+  [
+    "놀거리",
+    "Dice5",
+    [
+      "놀거리",
+      "보드게임",
+      "방탈출",
+      "볼링",
+      "오락실",
+      "체험",
+      "그림",
+      "사진",
+      "만화",
+      "산책",
+      "전시",
+      "역사",
+      "쇼핑",
+    ],
+  ],
+  ["카페·휴식", "Coffee", ["카페", "커피", "디저트", "휴식"]],
+  ["연령대", "Smile", ["10대", "20대", "30대", "40대", "50대 이상"]],
+  ["동행", "Heart", ["혼자", "친구", "연인", "가족"]],
+  [
+    "조건·인증",
+    "SlidersHorizontal",
+    [
+      "실내",
+      "야외",
+      "착한가격",
+      "전통업소",
+      "모범음식점",
+      "위생등급",
+      "외지인인기",
+    ],
+  ],
 ];
-const tagChoices = [...Object.keys(examples), ...extraTags];
-// Specific menu and activity requests drive the route.
+const tagChoices = tagGroups.flatMap((g) => g[2]);
+const activities = (tags) => tags.filter((t) => !profileThemes[t]);
+const profiles = (tags) => tags.filter((t) => profileThemes[t]);
+function profileHits(p, tags) {
+  return profiles(tags).filter((t) =>
+    profileThemes[t].some((interest) => matches(p, interest)),
+  );
+}
 
 function matches(p, t) {
   if (t === "외지인인기") return !!destinationRanks[p.name];
@@ -349,6 +401,7 @@ function structuredSearch(text) {
   return use ? c : null;
 }
 function courseMatch(p, tags) {
+  tags = activities(tags);
   const specific = tags.filter(
     (t) =>
       ![

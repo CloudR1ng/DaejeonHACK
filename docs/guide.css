@@ -470,17 +470,163 @@
   margin-top: 12px;
 }
 
-.extra-options {
-  flex-basis: 100%;
-  padding-top: 3px;
+.line,
+.stop-intro,
+.detail .intro {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.52;
 }
-.extra-options summary {
-  cursor: pointer;
+.line {
+  font-size: 13px;
+  color: #5b554f;
+  overflow: visible;
+}
+.stop-intro {
+  font-size: 13px;
+  color: #645e57;
+  font-weight: 500;
+  display: block;
+  margin: 3px 0 5px;
+}
+.detail .intro {
+  font-size: 15px;
+  margin: 6px 0 11px;
+  color: #524b42;
+}
+.detail .chips {
+  margin-bottom: 17px;
+}
+.chat-place .stop-intro {
+  font-size: 12px;
+}
+.chat-place {
+  flex-wrap: wrap;
+}
+#intent,
+.options:has(.tag-box) {
+  display: block;
+  margin: 12px 0 18px;
+}
+.tag-box {
+  --selected: #a5390f;
+  --wash: #fff0e5;
+}
+.group-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  gap: 4px;
+  border-radius: 15px;
+  background: var(--light);
+}
+.options .group-tab,
+#intent .group-tab {
+  border: 1px solid transparent;
+  border-radius: 11px;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 2px;
+  background: none;
+  color: #625d55;
+  min-height: 37px;
+}
+.options .group-tab[aria-pressed="true"] {
+  background: white !important;
+  color: var(--selected) !important;
+  box-shadow: 0 1px 5px #3726101c;
+  border-color: #f4e4d3 !important;
+}
+.group-tab[aria-pressed="true"] svg {
+  color: var(--orange);
+}
+.group-tab b {
+  background: var(--orange);
+  color: white;
+  font-size: 11px;
+  border-radius: 16px;
+  min-width: 16px;
+  line-height: 16px;
+}
+.subtags,
+.chosen-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 13px;
+}
+.options .subtag,
+#intent .subtag {
+  padding: 7px 11px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.options .subtag[aria-pressed="true"] {
+  background: var(--wash);
+  border-color: #ffb38e;
+  color: var(--selected);
+}
+.options .subtag[aria-pressed="true"]::before {
+  content: "✓";
+  font-size: 12px;
+  font-weight: 900;
+}
+.chosen-tags {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  align-items: center;
+}
+.chosen-tags small {
+  font-size: 12px;
   color: var(--dull);
-  font-size: 14px;
-  font-weight: 650;
-  padding: 7px 0;
 }
-.extra-options[open] summary {
+.options .chosen-tags button,
+#intent .chosen-tags button {
+  background: var(--wash);
+  border: 0;
+  color: var(--selected);
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.tag-hint {
+  font-size: 13px;
+  margin: 10px 0 0;
+  color: #675e55;
+}
+#modal:has(.tag-box) {
+  padding: 22px;
+  width: min(440px, 95vw);
+}
+#modal:has(.tag-box) .spread {
   margin-bottom: 5px;
+}
+#modal:has(.tag-box) p {
+  margin: 3px 0 14px;
+}
+@media (max-width: 380px) {
+  #intent .group-tab,
+  .options .group-tab {
+    font-size: 12px;
+  }
+  #intent .group-tab:has(b) svg,
+  .options .group-tab:has(b) svg {
+    display: none;
+  }
+  #modal:has(.tag-box) {
+    padding: 16px;
+  }
+  .chat-place .art {
+    width: 46px;
+    height: 50px;
+  }
+  .chat-place .go {
+    gap: 7px;
+  }
+}
+@media (max-width: 335px) {
+  .group-tab svg {
+    display: none;
+  }
 }

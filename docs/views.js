@@ -31,11 +31,11 @@ function detail(id, auto = true) {
       p.name +
       "</h2>" +
       saveButton(p) +
-      '</div><div class="chips">' +
+      '</div><p class="intro">' +
+      safe(p.desc) +
+      '</p><div class="chips">' +
       tags +
-      "</div><p>" +
-      p.desc +
-      '</p><div class="meta">' +
+      '</div><div class="meta">' +
       ico("MapPin", 16) +
       p.address +
       '</div><div class="meta">' +
@@ -88,7 +88,11 @@ function detail(id, auto = true) {
         .join("") +
       "<p>" +
       (picks.length
-        ? "일치 태그 · " + (s.matched.join(", ") || "없음")
+        ? "일치 태그 · " +
+          ([...s.matched, ...s.relevant].join(", ") || "없음") +
+          (profiles(picks).length
+            ? "<br>활동 40점과 연령대·동행 10점으로 계산해요."
+            : "")
         : "취향 태그 선택 전에는 기본 25점이에요.") +
       "</p><button onclick=\"$('about').click()\">추천 기준 보기 " +
       ico("CircleHelp", 14) +
@@ -168,12 +172,13 @@ let must = null,
   inherited = null,
   priority = "";
 function showPriority() {
-  if (!planTags.includes(priority)) priority = "";
+  const interests = activities(planTags);
+  if (!interests.includes(priority)) priority = "";
   const box = $("priority-box");
-  box.hidden = planTags.length < 2;
+  box.hidden = interests.length < 2;
   box.innerHTML =
     '꼭 넣을 활동<select id="priority"><option value="">최대한 골고루</option>' +
-    planTags
+    interests
       .map(
         (t) =>
           "<option " +
@@ -278,9 +283,13 @@ function planner() {
     };
   $("needs").textContent = describeNeeds({ ...parseNeeds(request), tags: [] });
   $("wish").oninput = (e) => {
+    const prev = parseNeeds(request).tags;
+    const manualTags = planTags.filter((t) => !prev.includes(t));
     request = e.target.value;
     const c = parseNeeds(request);
-    planTags = c.tags;
+    planTags = [...new Set([...manualTags, ...c.tags])].filter(
+      (t) => !c.avoid.includes(t),
+    );
     showPriority();
     $("needs").textContent = describeNeeds({ ...c, tags: [] });
     if (c.toStation) {
@@ -377,7 +386,7 @@ function result(resume = false) {
       !required.length &&
       c.budget == null &&
       !c.others.length &&
-      !planTags.length &&
+      !activities(planTags).length &&
       !only
     )
       return directTrip();
@@ -424,7 +433,9 @@ function result(resume = false) {
         (p.id > 1 ? i : ico(p.icon, 17)) +
         '</span><div class="grow"><strong>' +
         p.name +
-        '</strong><div class="faint">' +
+        "</strong>" +
+        (p.id > 1 ? '<div class="stop-intro">' + safe(p.desc) + "</div>" : "") +
+        '<div class="faint">' +
         (i ? t + "분 후 도착" : "출발") +
         (p.dwell ? " · " + p.dwell + "분 머물기" : "") +
         "</div>" +
@@ -446,7 +457,9 @@ function result(resume = false) {
     })
     .join("");
   const cap = parseNeeds(request).budget;
-  const missing = planTags.filter((t) => !path.some((p) => matches(p, t)));
+  const missing = activities(planTags).filter(
+    (t) => !path.some((p) => matches(p, t)),
+  );
   const longer =
     missing.length && minutes < 240
       ? optimize(
@@ -461,7 +474,8 @@ function result(resume = false) {
         )
       : null;
   const more =
-    longer && planTags.every((t) => longer.path.some((p) => matches(p, t)))
+    longer &&
+    activities(planTags).every((t) => longer.path.some((p) => matches(p, t)))
       ? Math.ceil((longer.elapsed + (station ? 10 : 0)) / 5) * 5
       : 0;
   show(

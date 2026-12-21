@@ -7,7 +7,7 @@ const logic = ["network.js", "recommend.js", "conditions.js", "discover.js"]
   .join("\n");
 const app = vm.runInNewContext(
   logic +
-    ";({parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
+    ";({tagChoices,tagGroups,activities,profileHits,parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
 );
 const { places, infer, optimize, routes, score, walk, hearts } = app;
 assert.equal(
@@ -136,3 +136,24 @@ assert(swap.p.tags.includes("칼국수") && swap.alternative.elapsed <= 90);
 console.log(
   "OK: compound searches, exclusions, price, direct trip, priority and discovery",
 );
+
+assert.equal(new Set(app.tagChoices).size, app.tagChoices.length);
+assert.equal(app.tagGroups.length, 6);
+for (const p of places.slice(2)) {
+  assert.match(p.desc, /^[^.?!]+\.$/);
+  assert.equal(
+    p.desc,
+    JSON.parse(fs.readFileSync(root + "/places.json", "utf8"))[p.id][6],
+  );
+}
+const pref = ["칼국수", "20대", "가족"];
+assert.equal(app.activities(pref).join(), "칼국수");
+assert(score(places[51], pref).fit > score(places[15], pref).fit);
+assert(score(places[15], ["친구"]).fit > score(places[51], ["친구"]).fit);
+assert(app.courseMatch(places[51], pref) && !app.courseMatch(places[15], pref));
+const constrained = optimize(100, pref, true, false, new Set());
+assert(
+  constrained.path.length > 0 &&
+    constrained.path.every((p) => p.tags.includes("칼국수")),
+);
+console.log("OK: descriptions, grouped tags and optional preferences");

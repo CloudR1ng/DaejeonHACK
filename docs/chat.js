@@ -113,7 +113,9 @@
           art(p) +
           "<span><strong>" +
           p.name +
-          "</strong><small>" +
+          '</strong><span class="stop-intro">' +
+          safe(p.desc) +
+          "</span><small>" +
           p.tags[0] +
           " · 도보 " +
           walk(origin, p.id) +

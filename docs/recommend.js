@@ -88,10 +88,16 @@ function infer(s) {
     .map((v) => v[0]);
 }
 function score(p, tags = picks) {
-  const matched = tags.filter((t) => matches(p, t));
-  const fit = tags.length
-    ? Math.min(50, Math.round((50 * matched.length) / Math.min(tags.length, 2)))
-    : 25;
+  const interests = activities(tags);
+  const matched = interests.filter((t) => matches(p, t));
+  const audience = profiles(tags);
+  const relevant = profileHits(p, tags);
+  const base = interests.length
+    ? Math.min(1, matched.length / Math.min(interests.length, 2))
+    : 0.5;
+  const fit = audience.length
+    ? Math.round(base * 40 + (10 * relevant.length) / audience.length)
+    : Math.round(50 * base);
   const history = stops.filter(
     (q) => hearts.has(q.id) || reviews[q.id]?.stars >= 4,
   );
@@ -110,6 +116,7 @@ function score(p, tags = picks) {
     personal,
     total: Math.min(50, fit) + near + personal,
     matched,
+    relevant,
   };
 }
 // Enumerate short, diverse itineraries. Reserve 10 minutes before a station departure.
@@ -123,10 +130,16 @@ function optimize(
   priority = "",
   budget = null,
 ) {
+  const context = profiles(tags);
+  tags = activities(tags);
   const required = must === null ? [] : [must].flat();
   const pool = stops
     .filter((p) => (!only || hearts.has(p.id)) && !exclude.has(p.id))
-    .map((p) => ({ p, ...score(p, tags) }))
+    .map((p) => ({
+      p,
+      ...score(p, tags),
+      bonus: profileHits(p, context).length * 8,
+    }))
     .filter(
       ({ p, matched }) =>
         !tags.length || matched.length || required.includes(p.id),
@@ -152,7 +165,7 @@ function optimize(
         walking: walking + finish,
       };
     if (path.length >= 4) return;
-    for (const { p, matched, personal } of pool) {
+    for (const { p, matched, personal, bonus } of pool) {
       if (elapsed + p.dwell > available || path.includes(p)) continue;
       const cost = budget == null ? 0 : (menus[p.name]?.[1] ?? Infinity);
       if (budget != null && spent + cost > budget) continue;
@@ -172,6 +185,7 @@ function optimize(
         extra.length * 300 +
         (extra.includes(tags[0]) ? 25 : 0) +
         personal +
+        bonus +
         (repeat ? -12 : 10);
       path.push(p);
       for (const t of extra) covered.add(t);

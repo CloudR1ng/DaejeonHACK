@@ -440,7 +440,7 @@ $("about").onclick = () =>
     "빵다음 이용 안내",
     "<h3>대전에서 많이 검색한 곳</h3><p>2025년 대전 식음료 목적지 검색에서 성심당 본점은 외지인 1위, 현지인 2위였어요. 케익부띠끄 본점은 외지인 9위였어요. 태화장은 2024년 외지인 10위였어요. 내비게이션 검색 순위여서 만족도 점수에는 더하지 않아요.</p>" +
       link(rankReport, "대전연구원 · 티맵 목적지 순위 표 3-36 ↗") +
-      "<h3>맞춤 점수는 어떻게 계산하나요?</h3><p>선택한 태그와의 일치도 50점, 출발지에서의 거리 30점, 내 저장과 후기 20점을 더해요. 장소의 품질을 평가하는 별점과는 달라요.</p><p>태그를 고르기 전에는 기본 25점, 개인 기록이 없으면 10점을 줘요. 걷는 시간 1분마다 거리 점수가 2점씩 줄어요.</p><h3>지도와 추천 코스</h3><p>입력한 문장을 브라우저에서 한글 글자 조합으로 분석해 관심사를 추정해요. 지도에 담긴 도로를 따라 분당 67m로 계산한 여행 계획용 예상 경로예요. 핀 위치와 실제 출입구에 차이가 있을 수 있어요.</p><p>영업시간, 휴무, 줄 서는 시간과 공사 정보는 반영되지 않아요. 장소별 상세 화면의 링크에서 방문 정보를 살펴보세요.</p><p>장소 자료는 대전관광 등 각 상세 페이지에 표시했어요. 저장과 후기는 이 브라우저에서만 이용할 수 있어요.</p>" +
+      "<h3>맞춤 점수는 어떻게 계산하나요?</h3><p>선택한 태그와의 일치도 50점, 출발지에서의 거리 30점, 내 저장과 후기 20점을 더해요. 연령대나 동행을 고르면 취향 50점 중 40점은 활동, 10점은 해당 분류의 추천 활동에 배정해요. 연령대별 추천은 예시이며 실제 이용 통계나 입장 기준과는 별개예요.</p><p>활동 태그가 비어 있으면 활동 배점의 절반, 개인 기록이 없으면 10점을 줘요. 걷는 시간 1분마다 거리 점수가 2점씩 줄어요.</p><h3>지도와 추천 코스</h3><p>입력한 문장을 브라우저에서 한글 글자 조합으로 분석해 관심사를 추정해요. 지도에 담긴 도로를 따라 분당 67m로 계산한 여행 계획용 예상 경로예요. 핀 위치와 실제 출입구에 차이가 있을 수 있어요.</p><p>영업시간, 휴무, 줄 서는 시간과 공사 정보는 반영되지 않아요. 장소별 상세 화면의 링크에서 방문 정보를 살펴보세요.</p><p>장소 자료는 대전관광 등 각 상세 페이지에 표시했어요. 저장과 후기는 이 브라우저에서만 이용할 수 있어요.</p>" +
       link(
         "https://www.openstreetmap.org/copyright",
         "지도 데이터 © OpenStreetMap · ODbL",
@@ -644,9 +644,12 @@ function render(auto = true) {
           "</small><strong>" +
           p.name +
           '</strong><span class="line">' +
-          (priceText(p) ? priceText(p) + " · " : "") +
-          p.desc +
-          '</span><span class="chips">' +
+          safe(p.desc) +
+          "</span>" +
+          (priceText(p)
+            ? '<span class="price">' + priceText(p) + "</span>"
+            : "") +
+          '<span class="chips">' +
           (badgeText(p)
             ? '<span class="seal">' + badgeText(p) + "</span>"
             : "") +
@@ -671,40 +674,79 @@ function render(auto = true) {
     pins(mapPoints, ordered, chosen);
   }
 }
-function tagButtons(target) {
-  const arr = target === "picks" ? picks : planTags;
-  const buttons = (items) =>
-    items
-      .map(
-        (t) =>
-          `<button aria-pressed="${arr.includes(t)}" onclick="toggleTag(this,'${target}','${t}')">${t === "외지인인기" ? "외지인 인기" : t}</button>`,
-      )
-      .join("");
-  const first = tagChoices.filter((t) => t in examples || arr.includes(t));
-  const more = tagChoices.filter((t) => !first.includes(t));
-  return (
-    buttons(first) +
-    (more.length
-      ? '<details class="extra-options" ' +
-        (target === "picks" ? "open" : "") +
-        '><summary>세부 활동 · 음식 · 인증 더 보기</summary><div class="options">' +
-        buttons(more) +
-        "</div></details>"
-      : "")
-  );
+const tagLabel = (t) => (t === "외지인인기" ? "외지인 인기" : t);
+const groupOf = (t) => tagGroups.findIndex((g) => g[2].includes(t));
+function tagButtons(target, group) {
+  const selected = target === "picks" ? picks : planTags;
+  if (group == null)
+    group = selected.length
+      ? groupOf(selected.at(-1))
+      : ([1, 0, 1, 2][cat] ?? 1);
+  if (group < 0) group = 1;
+  const [title, , items] = tagGroups[group];
+  const current = items.find((t) => selected.includes(t));
+  const nav = tagGroups
+    .map(([name, icon, tags], index) => {
+      const count = tags.filter((t) => selected.includes(t)).length;
+      return `<button type="button" class="group-tab" data-group="${index}" aria-pressed="${group === index}" onclick="switchTags(this,'${target}',${index})">${ico(icon, 15)}${name}${count ? "<b>" + count + "</b>" : ""}</button>`;
+    })
+    .join("");
+  const chips = items
+    .map(
+      (t, i) =>
+        `<button type="button" class="subtag" data-tag="${i}" aria-pressed="${selected.includes(t)}" onclick="toggleTag(this,'${target}',${group},${i})">${t === title ? t + " 전체" : tagLabel(t)}</button>`,
+    )
+    .join("");
+  const chosen = selected.filter((t) => !items.includes(t));
+  const summary = chosen.length
+    ? '<div class="chosen-tags"><small>다른 분류에서 선택</small>' +
+      chosen
+        .map(
+          (t) =>
+            `<button type="button" aria-label="${tagLabel(t)} 선택 해제" onclick="removeChoice(this,'${target}',${group},${selected.indexOf(t)})">${tagLabel(t)}${ico("X", 12)}</button>`,
+        )
+        .join("") +
+      "</div>"
+    : "";
+  const hint = profileThemes[items[0]]
+    ? current
+      ? profileThemes[current].join(" · ") + " 관련 장소를 우선 추천해요."
+      : "하나를 고르면 추천에 반영할 활동을 보여드려요."
+    : "";
+  return `<div class="tag-box"><div class="group-tabs" role="group" aria-label="태그 대분류">${nav}</div><div class="subtags" role="group" aria-label="${title} 세부 태그">${chips}</div>${hint ? '<div class="tag-hint" role="status">' + hint + "</div>" : ""}${summary}</div>`;
 }
-function toggleTag(b, target, t) {
-  const arr = target === "picks" ? picks : planTags;
-  if (arr.includes(t)) arr.splice(arr.indexOf(t), 1);
-  else arr.push(t);
-  b.setAttribute("aria-pressed", arr.includes(t));
+function switchTags(b, target, group, focus) {
+  const host = b.closest(".options");
+  host.innerHTML = tagButtons(target, group);
+  host
+    .querySelector(focus || '[data-group="' + group + '"]')
+    .focus({ preventScroll: true });
   if (target === "plan") showPriority();
+}
+function removeChoice(b, target, group, index) {
+  const arr = target === "picks" ? picks : planTags;
+  arr.splice(index, 1);
+  switchTags(b, target, group);
+}
+function toggleTag(b, target, group, index) {
+  const arr = target === "picks" ? picks : planTags;
+  const items = tagGroups[group][2],
+    t = items[index];
+  if (arr.includes(t)) arr.splice(arr.indexOf(t), 1);
+  else {
+    if (profileThemes[t]) {
+      const old = arr.findIndex((v) => items.includes(v));
+      if (old !== -1) arr.splice(old, 1);
+    }
+    arr.push(t);
+  }
+  switchTags(b, target, group, '[data-tag="' + index + '"]');
 }
 $("tags").onclick = () => {
   const before = picks.slice();
   modal(
     "어떤 곳을 좋아하세요?",
-    '<p>고른 태그와 잘 맞는 장소를 먼저 보여드려요.</p><div class="options">' +
+    '<p>분류를 고른 뒤 원하는 태그를 눌러 주세요.</p><div class="options">' +
       tagButtons("picks") +
       "</div><div class=\"actions\"><button class=\"soft\" onclick=\"picks=[];$('modal').close('ok');render()\">초기화</button><button class=\"primary grow\" onclick=\"$('modal').close('ok');$('sort').selectedIndex=0;render()\">추천 받기</button></div>",
   );

@@ -50,6 +50,8 @@ function discover(
   { limit, tags, toStation, savedOnly, skip, required, budget = null },
   count = seenCount,
 ) {
+  const preferences = tags;
+  tags = activities(tags);
   const { path } = plan;
   const options = [];
   const remaining = limit - (toStation ? 10 : 0);
@@ -88,7 +90,7 @@ function discover(
         alternative,
         matched,
         views: count(p),
-        fit: score(p, tags).total + (old ? 8 : 0) - alternative.walking,
+        fit: score(p, preferences).total + (old ? 8 : 0) - alternative.walking,
       });
     }
   }
@@ -149,13 +151,14 @@ function discoveryCard() {
     art(p) +
     "<span><strong>" +
     p.name +
-    "</strong><small>" +
+    "</strong>" +
+    safe(p.desc) +
+    "<small>" +
     (matched.length ? matched.join(" · ") : p.tags[0]) +
     " · 체류 " +
     p.dwell +
     "분</small>" +
-    (priceText(p) ? priceText(p) + " · " : "") +
-    p.desc +
+    priceText(p) +
     "</span>" +
     ico("ChevronRight", 16) +
     "</button>" +
