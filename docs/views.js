@@ -1,0 +1,314 @@
+function show(html) {
+  $("explore").hidden = true;
+  $("subview").hidden = false;
+  $("subview").innerHTML = html;
+  $("subview").scrollTop = 0;
+}
+const back = (label = "장소 목록", action = "showList()") =>
+  '<button class="back" onclick="' +
+  action +
+  '">' +
+  ico("ChevronLeft", 17) +
+  label +
+  "</button>";
+function detail(id, auto = true) {
+  if (view !== "detail") active = view;
+  view = "detail";
+  header();
+  const p = places[id],
+    s = score(p),
+    r = reviews[id],
+    src = source[p.src];
+  const tags = p.tags.map((t) => "<span>#" + t + "</span>").join("");
+  show(
+    (active === "result" ? back("내 코스", "result()") : back()) +
+      '<div class="detail c' +
+      cats.indexOf(p.cat) +
+      '">' +
+      art(p) +
+      '<div class="spread"><h2>' +
+      p.name +
+      "</h2>" +
+      saveButton(p) +
+      '</div><div class="chips">' +
+      tags +
+      "</div><p>" +
+      p.desc +
+      '</p><div class="meta">' +
+      ico("MapPin", 16) +
+      p.address +
+      '</div><div class="meta">' +
+      ico("Footprints", 16) +
+      "도보 약 " +
+      walk(start, id) +
+      "분 · 예상 체류 " +
+      p.dwell +
+      '분</div><div class="sources">' +
+      mapLink(p) +
+      " " +
+      link(src[1], src[0] + " ↗") +
+      "</div></div>" +
+      '<div class="scores"><div class="spread"><b>내 조건과 맞는 정도</b><strong>' +
+      s.total +
+      " / 100</strong></div>" +
+      [
+        ["취향", s.fit, 50],
+        ["거리", s.near, 30],
+        ["내 기록", s.personal, 20],
+      ]
+        .map(
+          ([k, n, d]) =>
+            '<div class="meter">' +
+            k +
+            '<progress value="' +
+            n +
+            '" max="' +
+            d +
+            '"></progress>' +
+            n +
+            " / " +
+            d +
+            "</div>",
+        )
+        .join("") +
+      "<p>" +
+      (picks.length
+        ? "일치 태그 · " + (s.matched.join(", ") || "없음")
+        : "취향 태그 선택 전에는 기본 25점이에요.") +
+      "</p><button onclick=\"$('about').click()\">추천 기준 보기 " +
+      ico("CircleHelp", 14) +
+      "</button></div>" +
+      '<div class="spread"><h3>내 방문 후기</h3><button class="soft" onclick="review(' +
+      id +
+      ')">' +
+      (r ? "수정" : "후기 쓰기") +
+      "</button></div>" +
+      (r
+        ? '<p class="note">' + "★".repeat(r.stars) + " " + safe(r.note) + "</p>"
+        : "<p>이 브라우저에만 저장하고 추천에 반영해요.</p>") +
+      '<button class="primary full" onclick="includeStop(' +
+      id +
+      ')">' +
+      ico("Sparkles") +
+      " 이곳 포함해 코스 짜기</button>",
+  );
+  refresh([places[start], p], true, id, auto);
+}
+function review(id) {
+  const r = reviews[id] || { stars: 4, note: "" };
+  modal(
+    "내 방문 후기",
+    "<p>" +
+      places[id].name +
+      ' · 이 기기에만 저장돼요.</p><form id="rating"><label>만족도<select id="stars">' +
+      [5, 4, 3, 2, 1]
+        .map(
+          (i) =>
+            '<option value="' +
+            i +
+            '" ' +
+            (r.stars === i ? "selected" : "") +
+            ">" +
+            i +
+            "점</option>",
+        )
+        .join("") +
+      '</select></label><textarea id="note" maxlength="240" placeholder="다음에 기억하고 싶은 점">' +
+      safe(r.note) +
+      '</textarea><div class="actions">' +
+      (reviews[id]
+        ? '<button type="button" class="soft" onclick="saveReview(' +
+          id +
+          ',null)">삭제</button>'
+        : "") +
+      '<button class="primary grow">저장</button></div></form>',
+  );
+  $("rating").onsubmit = (e) => {
+    e.preventDefault();
+    saveReview(id, { stars: +$("stars").value, note: $("note").value });
+  };
+}
+function saveReview(id, r) {
+  if (r) reviews[id] = r;
+  else delete reviews[id];
+  save("reviews", reviews);
+  $("modal").close();
+  detail(id, false);
+}
+let must = null;
+function includeStop(id) {
+  must = id;
+  request = "";
+  only = false;
+  excluded.clear();
+  planTags = [];
+  planner();
+}
+$("plan").onclick = () => {
+  must = null;
+  excluded.clear();
+  request = "";
+  planTags = [...picks];
+  only = saved && !!hearts.size;
+  planner();
+};
+function planner() {
+  view = "planner";
+  show(
+    back() +
+      "<h2>어떤 하루를 보낼까요?</h2><p>" +
+      places[start].name +
+      "에서 걸어서 갈 수 있는 코스를 찾아요.</p>" +
+      (must !== null
+        ? '<button class="soft" onclick="must=null;this.remove()">' +
+          places[must].name +
+          " 필수 방문 " +
+          ico("X", 15) +
+          "</button>"
+        : "") +
+      '<h3>하고 싶은 일</h3><textarea id="wish" maxlength="140" placeholder="시장 간식 먹고 사진도 찍고 싶어">' +
+      safe(request) +
+      '</textarea><div id="intent" class="options">' +
+      tagButtons("plan") +
+      "</div>" +
+      '<h3>남은 시간 <em id="mins">' +
+      minutes +
+      '분</em></h3><input id="time" type="range" aria-label="남은 시간" min="30" max="240" step="5" value="' +
+      minutes +
+      '"><div class="spread faint">30분<span>4시간</span></div>' +
+      '<label class="tick"><input type="checkbox" id="end" ' +
+      (station ? "checked" : "") +
+      ">대전역 도착 후 10분 여유 두기</label>" +
+      (must === null
+        ? '<label class="tick"><input type="checkbox" id="only" ' +
+          (only ? "checked" : "") +
+          ">저장한 장소에서만 고르기 (" +
+          hearts.size +
+          ")</label>"
+        : "") +
+      '<p>실시간 영업과 대기 시간은 제외한 예상 일정이에요. 문장에서 추정한 태그는 직접 바꿀 수 있어요.</p><button id="generate" class="primary full">' +
+      ico("Sparkles") +
+      " 맞춤 코스 만들기</button>",
+  );
+  $("wish").oninput = (e) => {
+    request = e.target.value;
+    planTags = infer(request);
+    $("intent").innerHTML = tagButtons("plan");
+  };
+  $("time").oninput = (e) => {
+    minutes = +e.target.value;
+    $("mins").textContent = minutes + "분";
+  };
+  $("end").onchange = (e) => (station = e.target.checked);
+  if ($("only")) $("only").onchange = (e) => (only = e.target.checked);
+  $("generate").onclick = () => {
+    excluded.clear();
+    result();
+  };
+  refresh(places);
+}
+function result() {
+  view = "result";
+  lastPlan = optimize(minutes, planTags, station, only, excluded, must);
+  const top = back("조건 바꾸기", "planner()");
+  if (!lastPlan) {
+    show(
+      top +
+        "<h2>조건에 맞는 코스가 없어요</h2><p>남은 시간을 늘리거나 태그와 저장 조건을 바꿔 보세요." +
+        (station ? " 대전역까지 걷는 시간과 여유 10분도 포함돼요." : "") +
+        '</p><button class="primary full" onclick="planner()">다시 설정하기</button>',
+    );
+    refresh(places);
+    return;
+  }
+  const { path, elapsed, walking } = lastPlan;
+  const points = [places[start], ...path, ...(station ? [places[1]] : [])];
+  let sum = 0;
+  const rows = points
+    .map((p, i) => {
+      const step = i ? walk(points[i - 1].id, p.id) : 0;
+      sum += step;
+      const t = sum;
+      sum += p.dwell;
+      const match = p.tags.filter((t) => planTags.includes(t));
+      return (
+        (i
+          ? '<div class="leg">' +
+            ico("Footprints", 15) +
+            " 도보 " +
+            step +
+            "분</div>"
+          : "") +
+        '<div class="step"><span>' +
+        (p.id > 1 ? i : ico(p.icon, 17)) +
+        '</span><div class="grow"><strong>' +
+        p.name +
+        '</strong><div class="faint">' +
+        (i ? t + "분 후 도착" : "출발") +
+        (p.dwell ? " · " + p.dwell + "분 머물기" : "") +
+        "</div>" +
+        (match.length ? "<em>" + match.join(" · ") + "</em>" : "") +
+        "</div>" +
+        (p.id > 1
+          ? '<button aria-label="' +
+            p.name +
+            ' 상세" onclick="detail(' +
+            p.id +
+            ')">' +
+            ico("ChevronRight") +
+            "</button>"
+          : "") +
+        "</div>"
+      );
+    })
+    .join("");
+  const missing = planTags.filter((t) => !path.some((p) => p.tags.includes(t)));
+  show(
+    top +
+      "<h2>" +
+      elapsed +
+      "분 동안 " +
+      path.length +
+      "곳 둘러보기</h2><p>걷는 시간 " +
+      walking +
+      "분 · 머무는 시간 " +
+      (elapsed - walking) +
+      "분 · 여유 " +
+      (minutes - elapsed) +
+      "분</p>" +
+      (missing.length
+        ? "<p>이번 코스에서 빠진 태그 · " + missing.join(", ") + "</p>"
+        : "") +
+      '<div class="timeline">' +
+      rows +
+      '</div><p>도보 거리와 체류 시간을 바탕으로 계산한 예상 일정이에요. 휴무와 현장 대기는 반영되지 않아요.</p><button class="primary full" onclick="planner()">' +
+      ico("SlidersHorizontal") +
+      ' 조건 바꿔 다시 짜기</button><button class="soft full" onclick="showList()">지도로 돌아가기</button>',
+  );
+  refresh(points, true);
+}
+function art(p) {
+  const shape = {
+    Coffee:
+      '<path fill="#fff5df" d="M24 39H75V61Q73 84 49 83T24 61Z"/><path fill="none" d="M75 46Q100 46 87 64L74 68M37 27Q31 21 38 15M52 27Q46 21 53 15"/><ellipse fill="#995337" cx="49" cy="39" rx="25" ry="7"/><path fill="#ff7955" d="M49 71Q30 56 43 55L49 59Q66 47 59 62Z"/>',
+    Camera:
+      '<rect x="14" y="32" width="72" height="46" rx="9" fill="#ffb44d"/><path d="M27 32L33 22H56L62 32" fill="#fff"/><circle cx="49" cy="55" r="17" fill="#fff"/><circle cx="49" cy="55" r="10" fill="#6165a7"/><path d="M70 41h6M77 11v14M70 18h14"/>',
+    ShoppingBag:
+      '<path d="M20 38H73L79 81H14Z" fill="#ffbd50"/><path d="M33 45V29C33 9 61 9 61 29V45" fill="none"/><path d="M51 52H84L88 85H47Z" fill="#ff896a"/><path d="M59 58V46Q67 31 76 46V58" fill="none"/><path d="M27 62q5 9 10 0M25 55v2m15-2v2" fill="none"/>',
+    Landmark:
+      '<path fill="#fff8e8" d="M18 80V37H82V80Z"/><path fill="#f58154" d="M11 37L50 14L89 37Z"/><path d="M11 81H89M29 49V69M71 49V69"/><path d="M42 80V59Q50 41 58 59V80Z" fill="#869fd3"/>',
+    CakeSlice:
+      '<path d="M14 53L61 28L88 53V80H14Z" fill="#ffd692"/><path d="M14 53H88M15 68H87" stroke="#f07757"/><path fill="#fff8e5" d="M14 53L61 28L88 53Q75 66 66 53Q57 66 47 53Q38 66 30 53Q20 66 14 53Z"/><circle cx="55" cy="31" r="11" fill="#f45547"/><path d="M54 20l6-8"/>',
+    Store:
+      '<path fill="#fff9de" d="M19 34H81V80H19Z"/><path fill="#f98165" d="M23 20H77L90 41Q80 54 70 41Q60 54 50 41Q40 54 30 41Q20 54 10 41Z"/><path d="M32 40L39 21M65 21L70 40M50 21V40M32 80V58H47V80" fill="#ffc455"/>',
+    Soup: '<path fill="#fff7d9" d="M13 47Q16 81 50 81T87 47Z"/><ellipse cx="50" cy="47" rx="37" ry="12" fill="#ffb74b"/><path d="M30 46Q34 16 50 46Q58 20 71 46" fill="#fff1de"/><path d="M54 42L80 12M63 44L87 21M28 29q-6-5 0-12" fill="none"/>',
+    Utensils:
+      '<path d="M57 51L80 12M68 51L90 20" fill="none"/><path d="M16 51H85L74 80H28Z" fill="#fe7552"/><ellipse cx="50" cy="49" rx="35" ry="11" fill="#f34f32"/><rect x="24" y="34" width="36" height="11" rx="5" fill="#ffd189" transform="rotate(16 24 34)"/><rect x="50" y="46" width="27" height="11" rx="5" fill="#ffb340" transform="rotate(-16 50 46)"/><path d="M44 69q6 7 12 0" fill="none"/>',
+  };
+  return (
+    '<span class="art"><svg aria-hidden="true" viewBox="0 0 100 100"><ellipse cx="50" cy="84" rx="34" ry="5" fill="#39302a" opacity=".12"/><g stroke="#413127" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" transform="rotate(-6 50 50)">' +
+    shape[p.icon] +
+    "</g></svg></span>"
+  );
+}
+showList();
