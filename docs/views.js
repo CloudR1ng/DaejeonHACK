@@ -50,7 +50,19 @@ function detail(id, auto = true) {
       mapLink(p) +
       " " +
       link(src[1], src[0] + " ↗") +
-      "</div></div>" +
+      "</div>" +
+      (approved[id]
+        ? "<small>관리자 반영 · " +
+          approved[id].date +
+          " · " +
+          link(repoURL + "/issues/" + approved[id].issue, "제안 보기 ↗") +
+          "</small>"
+        : "") +
+      '<button class="soft full" onclick="suggest(' +
+      id +
+      ')">' +
+      ico("Camera", 16) +
+      " 정보 수정 제안하기</button></div>" +
       '<div class="scores"><div class="spread"><b>내 조건과 맞는 정도</b><strong>' +
       s.total +
       " / 100</strong></div>" +
@@ -89,6 +101,13 @@ function detail(id, auto = true) {
       (r
         ? '<p class="note">' + "★".repeat(r.stars) + " " + safe(r.note) + "</p>"
         : "<p>이 브라우저에만 저장하고 추천에 반영해요.</p>") +
+      (r?.photo
+        ? '<img class="review-pic" alt="내 후기 사진" src="' +
+          safe(r.photo) +
+          '"><button class="soft full" onclick="suggest(' +
+          id +
+          ',true)">내 사진을 대표 이미지로 제안하기</button>'
+        : "") +
       '<button class="primary full" onclick="includeStop(' +
       id +
       ')">' +
@@ -118,7 +137,9 @@ function review(id) {
         .join("") +
       '</select></label><textarea id="note" maxlength="240" placeholder="다음에 기억하고 싶은 점">' +
       safe(r.note) +
-      '</textarea><div class="actions">' +
+      "</textarea>" +
+      pictureInput("후기 사진 1장") +
+      '<small>저장한 뒤 대표 이미지로 따로 제안할 수 있어요.</small><div class="actions">' +
       (reviews[id]
         ? '<button type="button" class="soft" onclick="saveReview(' +
           id +
@@ -126,9 +147,14 @@ function review(id) {
         : "") +
       '<button class="primary grow">저장</button></div></form>',
   );
+  const picture = bindPicture(r.photo);
   $("rating").onsubmit = (e) => {
     e.preventDefault();
-    saveReview(id, { stars: +$("stars").value, note: $("note").value });
+    saveReview(id, {
+      stars: +$("stars").value,
+      note: $("note").value,
+      photo: picture(),
+    });
   };
 }
 function saveReview(id, r) {
@@ -479,6 +505,16 @@ function result(resume = false) {
   watchCourse();
 }
 function art(p) {
+  if (approved[p.id]?.photo)
+    return (
+      '<span class="art photo"><img src="photos/' +
+      p.id +
+      ".jpg?v=" +
+      approved[p.id].photo +
+      '" alt="' +
+      safe(p.name) +
+      ' 대표 사진"></span>'
+    );
   const shape = {
     Bowling:
       '<circle cx="42" cy="57" r="28" fill="#8674de"/><circle cx="39" cy="43" r="3"/><circle cx="49" cy="45" r="3"/><circle cx="41" cy="54" r="3"/><path d="M64 81Q57 69 66 52Q74 38 67 27C60 7 91 7 82 27Q75 39 83 52Q92 67 84 81Z" fill="#fffaf0"/><path d="M69 34H80M69 41H80" stroke="#ed693d" stroke-width="5"/>',

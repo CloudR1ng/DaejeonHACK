@@ -1,0 +1,71 @@
+name: "빵다음 배포 및 제안 승인"
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ticket:
+        description: "제안 승인 코드 (비워 두면 현재 버전 배포)"
+        type: string
+        required: false
+concurrency:
+  group: bread-pages
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  approve:
+    if: github.event_name == 'workflow_dispatch' && inputs.ticket != '' && github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install "pillow>=12"
+      - name: Apply only the exact reviewed issue and image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TICKET: ${{ inputs.ticket }}
+        run: |
+          python tools/moderate.py approve
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/approved.js
+          if [ -d docs/photos ]; then git add docs/photos; fi
+          git commit -m "Apply reviewed place update #${TICKET%%-*}"
+          git push origin HEAD:main
+          gh issue close "${TICKET%%-*}" || echo "Close the issue manually."
+  build:
+    needs: approve
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.approve.result == 'success' || (needs.approve.result == 'skipped' && !inputs.ticket))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - run: node tools/test.cjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+  deploy:
+    needs: build
+    if: always() && !cancelled() && needs.build.result == 'success'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

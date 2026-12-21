@@ -1,0 +1,30 @@
+name: "대표 사진 후보와 정보 제안"
+on:
+  schedule:
+    - cron: '17 0 * * 1'
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: "CLIP 모델 실행 테스트"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: read
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install "pillow>=12" "numpy>=2" "onnxruntime>=1.22" "tokenizers>=0.21"
+      - if: inputs.smoke
+        run: python tools/rank_photos.py
+      - run: python tools/moderate.py report
+        env:
+          GH_TOKEN: ${{ github.token }}
