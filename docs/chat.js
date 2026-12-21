@@ -63,13 +63,20 @@
       info.scrollIntoView({ block: "start" });
       return;
     }
+    const incoming = parseNeeds(msg);
     const next =
-      /다른|또 추천|더 보여/.test(msg) && !parseNeeds(msg).tags.length;
+      /다른|또 추천|더 보여/.test(msg) &&
+      !incoming.tags.length &&
+      !incoming.names.length;
     const extend =
       previous &&
       (next ||
         (/^(도보|걸어서|그중|거기서|좀 더|그럼|\d)/.test(msg) &&
-          !parseNeeds(msg).tags.length));
+          !incoming.tags.length &&
+          !incoming.names.length &&
+          !incoming.toStation &&
+          incoming.origin == null &&
+          !incoming.others.length));
     const text = (
       next && previous ? previous : extend ? previous + " " + msg : msg
     ).slice(-200);

@@ -661,17 +661,22 @@ function result(resume = false) {
       : 0;
   show(
     top +
-      "<h2>" +
-      elapsed +
-      "분 동안 " +
+      "<h2>총 " +
+      (elapsed + (station ? 10 : 0)) +
+      "분 · " +
       path.length +
-      "곳 둘러보기</h2><p>걷는 시간 " +
+      "곳 둘러보기</h2><p>도보 " +
       walking +
-      "분 · 머무는 시간 " +
+      "분 · 체류 " +
       (elapsed - walking) +
-      "분 · 여유 " +
-      (minutes - elapsed) +
-      '분</p><p class="route-info">일정은 도보 기준이에요. 구간별 대중교통 시간과 환승은 카카오맵에서 볼 수 있어요.</p>' +
+      "분" +
+      (station ? " · 역 도착 여유 10분" : "") +
+      (minutes > elapsed + (station ? 10 : 0)
+        ? "<br>일정 외 남는 시간 " +
+          (minutes - elapsed - (station ? 10 : 0)) +
+          "분"
+        : "") +
+      '</p><p class="route-info">일정은 도보 기준이에요. 구간별 대중교통 시간과 환승은 카카오맵에서 볼 수 있어요.</p>' +
       (cap != null
         ? "<p>1인 예시 메뉴 합계 " +
           money(path.reduce((n, p) => n + menus[p.name][1], 0)) +

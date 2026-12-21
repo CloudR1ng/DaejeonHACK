@@ -263,6 +263,11 @@ async function check(browser, width, height) {
       /김화식당.*74분.*13분.*40분.*11분.*10분.*14분 부족/s,
     );
     await click('.chat-chips button:has-text("74분으로")');
+    assert.match(await read("#subview h2"), /총 74분/);
+    assert.match(
+      await read("#subview"),
+      /도보 24분.*체류 40분.*역 도착 여유 10분/,
+    );
     assert.equal(await read("[data-stop] strong"), "김화식당");
     await click("[data-stop] button");
     assert.match(await read(".scores"), /50 \/ 50.*일치 태그 · 칼국수/s);
@@ -283,7 +288,7 @@ async function check(browser, width, height) {
     assert.match(await read(".scores"), /50 \/ 50/);
     await home();
     await click("#chat-launch");
-    await ask("10분 남았고 대전역으로 가야 돼");
+    await ask("10분 남았고 대전역으로 가야 돼", false);
     assert.match(await read("#conversation"), /9분 더/);
     await click('button:text-is("직행 경로 보기")');
     assert.match(await read("#subview"), /9분 더/);
