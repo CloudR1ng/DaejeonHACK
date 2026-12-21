@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install "pillow>=12" "numpy>=2" "onnxruntime>=1.22" "tokenizers>=0.21"
+      - run: pip install "pillow>=12" "numpy>=2" "onnxruntime>=1.22" "tokenizers==0.21.4"
       - if: inputs.smoke
         run: python tools/rank_photos.py
       - run: python tools/moderate.py report
