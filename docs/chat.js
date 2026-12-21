@@ -64,7 +64,6 @@
       (p) =>
         !shown.has(p.id) &&
         eligible(p, c, origin) &&
-        (c.origin == null || walk(origin, p.id) <= 15) &&
         (!c.names.length || c.names.includes(p.id)) &&
         (!c.duration ||
           walk(origin, p.id) +

@@ -101,6 +101,9 @@ const find = (text) => {
   return places.slice(2).filter((p) => app.eligible(p, c, c.origin ?? 0, true));
 };
 assert.equal(find("칼국수").length, 4);
+assert(find("보드게임 하고 방탈출하고 사진도 찍고 싶어").length >= 9);
+assert.equal(find("전통업소").length, 2);
+assert.equal(find("외지인 인기").length, 2);
 assert.equal(find("친구랑 보드게임 하고 싶다").length, 4);
 assert(find("대전역 근처 카페").length > 0);
 assert(

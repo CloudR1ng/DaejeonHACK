@@ -438,7 +438,9 @@ $("about").innerHTML = ico("Info");
 $("about").onclick = () =>
   modal(
     "빵다음 이용 안내",
-    "<h3>맞춤 점수는 어떻게 계산하나요?</h3><p>선택한 태그와의 일치도 50점, 출발지에서의 거리 30점, 내 저장과 후기 20점을 더해요. 장소의 품질을 평가하는 별점과는 달라요.</p><p>태그를 고르기 전에는 기본 25점, 개인 기록이 없으면 10점을 줘요. 걷는 시간 1분마다 거리 점수가 2점씩 줄어요.</p><h3>지도와 추천 코스</h3><p>입력한 문장을 브라우저에서 한글 글자 조합으로 분석해 관심사를 추정해요. 지도에 담긴 도로를 따라 분당 67m로 계산한 여행 계획용 예상 경로예요. 핀 위치와 실제 출입구에 차이가 있을 수 있어요.</p><p>영업시간, 휴무, 줄 서는 시간과 공사 정보는 반영되지 않아요. 장소별 상세 화면의 링크에서 방문 정보를 살펴보세요.</p><p>장소 자료는 대전관광 등 각 상세 페이지에 표시했어요. 저장과 후기는 이 브라우저에서만 이용할 수 있어요.</p>" +
+    "<h3>대전에서 많이 검색한 곳</h3><p>2025년 대전 식음료 목적지 검색에서 성심당 본점은 외지인 1위, 현지인 2위였어요. 케익부띠끄 본점은 외지인 9위였어요. 태화장은 2024년 외지인 10위였어요. 내비게이션 검색 순위여서 만족도 점수에는 더하지 않아요.</p>" +
+      link(rankReport, "대전연구원 · 티맵 목적지 순위 표 3-36 ↗") +
+      "<h3>맞춤 점수는 어떻게 계산하나요?</h3><p>선택한 태그와의 일치도 50점, 출발지에서의 거리 30점, 내 저장과 후기 20점을 더해요. 장소의 품질을 평가하는 별점과는 달라요.</p><p>태그를 고르기 전에는 기본 25점, 개인 기록이 없으면 10점을 줘요. 걷는 시간 1분마다 거리 점수가 2점씩 줄어요.</p><h3>지도와 추천 코스</h3><p>입력한 문장을 브라우저에서 한글 글자 조합으로 분석해 관심사를 추정해요. 지도에 담긴 도로를 따라 분당 67m로 계산한 여행 계획용 예상 경로예요. 핀 위치와 실제 출입구에 차이가 있을 수 있어요.</p><p>영업시간, 휴무, 줄 서는 시간과 공사 정보는 반영되지 않아요. 장소별 상세 화면의 링크에서 방문 정보를 살펴보세요.</p><p>장소 자료는 대전관광 등 각 상세 페이지에 표시했어요. 저장과 후기는 이 브라우저에서만 이용할 수 있어요.</p>" +
       link(
         "https://www.openstreetmap.org/copyright",
         "지도 데이터 © OpenStreetMap · ODbL",
@@ -491,6 +493,9 @@ function reset() {
   subcat = "";
   picks = [];
   $("query").value = "";
+  start = 0;
+  station = true;
+  minutes = 100;
   $("sort").selectedIndex = 0;
   showList();
 }
@@ -592,8 +597,7 @@ function render(auto = true) {
         (cat === 2 && p.tags.includes("보드게임"))) &&
       (!subcat || p.tags.includes(subcat)) &&
       (conditions
-        ? eligible(p, conditions, start, true) &&
-          (conditions.origin === null || walk(start, p.id) <= 15)
+        ? eligible(p, conditions, start, true)
         : [
             p.name,
             p.cat,
@@ -669,22 +673,25 @@ function render(auto = true) {
 }
 function tagButtons(target) {
   const arr = target === "picks" ? picks : planTags;
-  return tagChoices
-    .map(
-      (t) =>
-        '<button aria-pressed="' +
-        arr.includes(t) +
-        '" onclick="toggleTag(this,' +
-        "'" +
-        target +
-        "'" +
-        ",'" +
-        t +
-        "')\">" +
-        t +
-        "</button>",
-    )
-    .join("");
+  const buttons = (items) =>
+    items
+      .map(
+        (t) =>
+          `<button aria-pressed="${arr.includes(t)}" onclick="toggleTag(this,'${target}','${t}')">${t === "외지인인기" ? "외지인 인기" : t}</button>`,
+      )
+      .join("");
+  const first = tagChoices.filter((t) => t in examples || arr.includes(t));
+  const more = tagChoices.filter((t) => !first.includes(t));
+  return (
+    buttons(first) +
+    (more.length
+      ? '<details class="extra-options" ' +
+        (target === "picks" ? "open" : "") +
+        '><summary>세부 활동 · 음식 · 인증 더 보기</summary><div class="options">' +
+        buttons(more) +
+        "</div></details>"
+      : "")
+  );
 }
 function toggleTag(b, target, t) {
   const arr = target === "picks" ? picks : planTags;
@@ -720,8 +727,9 @@ function attachPreview(node, p) {
   function preview() {
     if (!node.isConnected) return;
     hidePreview();
-    const el = document.createElement("aside");
+    const el = document.createElement("div");
     el.id = "preview";
+    el.setAttribute("role", "tooltip");
     el.className = "c" + cats.indexOf(p.cat);
     el.innerHTML =
       art(p) +

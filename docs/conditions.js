@@ -21,7 +21,22 @@ const menus = {
   ],
   "은행나무 보리밥": ["보리밥", 6000, "https://daejeontour.co.kr/find_djt/1"],
 };
+const rankReport =
+  "https://www.dji.re.kr/download.es?bid=0001&f_path=board&filename=17961981644671.pdf&filenameOrg=%EA%B8%B0%EB%B3%B8+2026-04+%EC%9C%A4%EC%84%A4%EB%AF%BC+%EB%8C%80%EC%A0%84%EC%8B%9C+%EC%97%AC%ED%96%89+%ED%98%84%EC%83%81%EC%97%90+%EB%94%B0%EB%A5%B8+%EC%A0%95%EC%B1%85+%EB%B0%A9%ED%96%A5+%EC%84%A4%EC%A0%95%EC%97%90+%EA%B4%80%ED%95%9C+%EA%B8%B0%EC%B4%88+%EC%97%B0%EA%B5%AC.pdf&type=board#page=104";
+const destinationRanks = {
+  "성심당 케익부띠끄": "2025년 외지인 9위 · 전체 10위",
+  태화장: "2024년 외지인·전체 10위",
+};
 const badges = [
+  ...(Date.now() < Date.parse("2027-03-20T00:00:00+09:00")
+    ? [
+        [
+          "위생등급 지정 · 2027.03.19까지",
+          "https://www.cleaneats.kr/place/7292",
+          ["공차 대전은행중앙로점"],
+        ],
+      ]
+    : []),
   [
     "동구 착한가격업소",
     "https://www.donggu.go.kr/dg/kor/contents/130",
@@ -52,6 +67,13 @@ function facts(p) {
   const links = badges
     .filter((b) => b[2].includes(p.name))
     .map(([title, url]) => link(url, title + " ↗"));
+  if (destinationRanks[p.name])
+    links.push(
+      link(
+        rankReport,
+        "대전 음식점 내비 검색 · " + destinationRanks[p.name] + " ↗",
+      ),
+    );
   const menu = menus[p.name];
   if (menu) links.push(link(menu[2], priceText(p) + " · 메뉴 출처 ↗"));
   const bus = transit[p.name];
@@ -68,7 +90,9 @@ function facts(p) {
     (menu
       ? "<small>공개 자료의 1인 메뉴 예시예요. 현장 가격은 달라질 수 있어요.</small>"
       : "") +
-    "<small>자료 조회 2026.12.21 · 상가 좌표 2025.06 기준</small></div>"
+    "<small>자료 조회 2026.12.21" +
+    (p.meta.store ? " · 상가 좌표 2025.06 기준" : "") +
+    "</small></div>"
   );
 }
 const categoryWords = {
@@ -105,6 +129,8 @@ const categoryWords = {
   착한가격: /착한가격/,
   전통업소: /전통업소/,
   모범음식점: /모범음식점/,
+  위생등급: /위생등급|위생인증|식품안심/,
+  외지인인기: /외지인인기|외지인맛집/,
 };
 const extraTags = [
   "놀거리",
@@ -124,11 +150,17 @@ const extraTags = [
   "치킨",
   "분식",
   "칼국수",
+  "착한가격",
+  "전통업소",
+  "모범음식점",
+  "위생등급",
+  "외지인인기",
 ];
 const tagChoices = [...Object.keys(examples), ...extraTags];
 // Specific menu and activity requests drive the route.
 
 function matches(p, t) {
+  if (t === "외지인인기") return !!destinationRanks[p.name];
   if (t === "카페")
     return p.tags.includes("카페") || p.tags.includes("만화카페");
   if (t === "놀거리")
@@ -241,6 +273,8 @@ function parseNeeds(text) {
     names,
     budget,
     origin,
+    near: origin != null && /(근처|가까|주변|인근|옆)/.test(s),
+    sequence: /(하고|먹고|찍고|그리고|갔다|다음|들렀|들리고|이나|또는)/.test(s),
     foot: foot ? +(foot[1] || foot[2]) : null,
     duration,
     direct,
@@ -249,7 +283,7 @@ function parseNeeds(text) {
   };
 }
 function eligible(p, c, from, strict = false) {
-  if (c.origin != null && walk(from, p.id) > 15) return false;
+  if (c.near && c.foot == null && walk(from, p.id) > 15) return false;
   if (
     c.others.length ||
     c.blocked.includes(p.id) ||
@@ -262,12 +296,21 @@ function eligible(p, c, from, strict = false) {
   if (
     c.tags.some(
       (t) =>
-        ["실내", "야외", "전통업소", "모범음식점", "착한가격"].includes(t) &&
-        !matches(p, t),
+        [
+          "실내",
+          "야외",
+          "전통업소",
+          "모범음식점",
+          "착한가격",
+          "위생등급",
+          "외지인인기",
+        ].includes(t) && !matches(p, t),
     )
   )
     return false;
   if (!strict) return true;
+  if (c.sequence && (c.tags.length > 1 || (c.names.length && c.tags.length)))
+    return c.names.includes(p.id) || courseMatch(p, c.tags);
   if (c.names.length && !c.names.includes(p.id)) return false;
   const requested = c.tags.filter(
     (t) => !["실내", "야외", "체험", "놀거리", "먹거리"].includes(t),
@@ -277,6 +320,9 @@ function eligible(p, c, from, strict = false) {
 }
 function describeNeeds(c) {
   return [
+    ...(c.near
+      ? [places[c.origin].name + " 도보 " + (c.foot ?? 15) + "분 내"]
+      : []),
     ...c.tags,
     ...c.names.map((i) => places[i].name),
     ...c.avoid.map((t) => t + " 제외"),
