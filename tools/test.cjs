@@ -2,12 +2,18 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const root = require("node:path").join(__dirname, "../docs");
 const assert = require("node:assert/strict");
-const logic = ["network.js", "recommend.js", "conditions.js", "discover.js"]
+const logic = [
+  "network.js",
+  "recommend.js",
+  "conditions.js",
+  "directions.js",
+  "discover.js",
+]
   .map((f) => fs.readFileSync(root + "/" + f, "utf8"))
   .join("\n");
 const app = vm.runInNewContext(
   logic +
-    ";({tagChoices,tagGroups,activities,profileHits,parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
+    ";({kakaoTransitURL,tagChoices,tagGroups,activities,profileHits,parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
 );
 const { places, infer, optimize, routes, score, walk, hearts } = app;
 assert.equal(
@@ -157,3 +163,27 @@ assert(
     constrained.path.every((p) => p.tags.includes("칼국수")),
 );
 console.log("OK: descriptions, grouped tags and optional preferences");
+
+// Kakao's traffic endpoint takes two WGS84 locations in travel order.
+for (const from of places) {
+  for (const to of places) {
+    const url = app.kakaoTransitURL(from, to);
+    if (routes[from.id][to.id][0] === 0) {
+      assert.equal(url, "");
+      continue;
+    }
+    const expected = [from, to]
+      .map((p) => [p.name, ...p.xy].join(","))
+      .join("/");
+    assert.equal(
+      decodeURIComponent(url),
+      "https://map.kakao.com/link/by/traffic/" + expected,
+    );
+  }
+}
+assert(
+  app
+    .kakaoTransitURL({ name: "가게 / 1층 #2", xy: [36, 127] }, places[1])
+    .includes("%2F%201%EC%B8%B5%20%232"),
+);
+console.log("OK: public transit links and same-building moves");

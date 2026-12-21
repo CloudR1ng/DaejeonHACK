@@ -630,3 +630,84 @@
     display: none;
   }
 }
+
+a.kakao-transit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 12px;
+  margin: 6px 0 14px;
+  border-radius: 12px;
+  background: #fee500;
+  color: #322512;
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+a.kakao-transit:hover {
+  background: #ffda00;
+  text-decoration: none;
+}
+a.kakao-transit:focus-visible {
+  outline: 3px solid #302519;
+  outline-offset: 2px;
+}
+a.kakao-transit.compact {
+  margin: 0;
+  padding: 9px 11px;
+  font-size: 13px;
+  gap: 5px;
+  border-radius: 10px;
+}
+.transit-origin {
+  margin: 14px 0 5px;
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--dull);
+}
+.timeline .leg {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: 5px;
+  gap: 6px;
+}
+.leg-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.route-info {
+  font-size: 13px;
+  background: var(--light);
+  padding: 10px 12px;
+  border-radius: 12px;
+  margin: -5px 0 15px;
+}
+@media (max-width: 360px) {
+  a.kakao-transit.compact {
+    padding: 9px 7px;
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+
+/* Keep route links clear of the chat launcher in the scrolling bottom sheet. */
+@media (max-width: 780px) and (min-height: 425px) {
+  body:not(.planning):has(#subview:not([hidden])) #chat-launch {
+    top: 70px;
+    bottom: auto;
+    right: 10px;
+    width: 42px;
+    height: 42px;
+  }
+  body:not(.planning):has(#subview:not([hidden])) #chat-launch img {
+    width: 30px;
+  }
+  body:not(.planning):has(#subview:not([hidden])) #chat-launch span {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+}

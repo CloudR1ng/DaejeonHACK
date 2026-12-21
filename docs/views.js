@@ -45,6 +45,10 @@ function detail(id, auto = true) {
       "분 · 예상 체류 " +
       p.dwell +
       "분</div>" +
+      '<div class="transit-origin">' +
+      safe(places[start].name) +
+      "에서 출발</div>" +
+      transitButton(places[start], p) +
       facts(p) +
       '<div class="sources">' +
       mapLink(p) +
@@ -341,10 +345,14 @@ function directTrip() {
         ? "역 도착 후 여유가 10분 미만이에요."
         : "열차를 타기 전에 여유가 있어요.") +
       "</p>" +
+      transitButton(places[start], places[1]) +
       mapLink(places[1]) +
       '<button class="soft full" onclick="showList()">지도로 돌아가기</button>',
   );
   refresh(start === 1 ? [places[1]] : [places[start], places[1]], true);
+}
+function requestedStops(names = parseNeeds(request).names) {
+  return [...new Set([...names, ...(must === null ? [] : [must])])];
 }
 function result(resume = false) {
   document.body.classList.remove("planning");
@@ -356,9 +364,7 @@ function result(resume = false) {
       header();
     }
     if (c.direct) return directTrip();
-    const required = [
-      ...new Set([...c.names, ...(must === null ? [] : [must])]),
-    ];
+    const required = requestedStops(c.names);
     excluded = new Set(
       stops
         .filter(
@@ -394,13 +400,24 @@ function result(resume = false) {
   }
   const top = back("조건 바꾸기", "planner()");
   if (!lastPlan) {
+    const requested = requestedStops();
+    const single = requested.length === 1 ? places[requested[0]] : null;
     show(
       top +
         "<h2>조건에 맞는 코스가 없어요</h2><p>" +
         safe(describeNeeds({ ...parseNeeds(request), tags: planTags })) +
         "</p><p>남은 시간을 늘리거나 태그와 저장 조건을 바꿔 보세요." +
         (station ? " 대전역까지 걷는 시간과 여유 10분도 포함돼요." : "") +
-        '</p><button class="primary full" onclick="planner()">다시 설정하기</button><button class="soft full" onclick="directTrip()">대전역으로 바로 가기</button>',
+        "</p>" +
+        (single && !excluded.has(single.id)
+          ? '<div class="transit-origin">' +
+            safe(places[start].name) +
+            " → " +
+            safe(single.name) +
+            "</div>" +
+            transitButton(places[start], single)
+          : "") +
+        '<button class="primary full" onclick="planner()">다시 설정하기</button><button class="soft full" onclick="directTrip()">대전역으로 바로 가기</button>',
     );
     refresh(places);
     return;
@@ -418,15 +435,7 @@ function result(resume = false) {
       sum += p.dwell;
       const match = planTags.filter((t) => matches(p, t));
       return (
-        (i
-          ? '<div class="leg">' +
-            ico("Footprints", 15) +
-            (routes[points[i - 1].id][p.id][0] === 0
-              ? " 층간 이동 "
-              : " 도보 ") +
-            step +
-            "분</div>"
-          : "") +
+        (i ? courseLeg(points[i - 1], p, step) : "") +
         '<div class="step"' +
         (p.id > 1 ? ' data-stop="' + p.id + '"' : "") +
         "><span>" +
@@ -468,7 +477,7 @@ function result(resume = false) {
           station,
           only,
           excluded,
-          [...parseNeeds(request).names, ...(must === null ? [] : [must])],
+          requestedStops(),
           priority,
           cap,
         )
@@ -490,7 +499,7 @@ function result(resume = false) {
       (elapsed - walking) +
       "분 · 여유 " +
       (minutes - elapsed) +
-      "분</p>" +
+      '분</p><p class="route-info">일정은 도보 기준이에요. 구간별 대중교통 시간과 환승은 카카오맵에서 볼 수 있어요.</p>' +
       (cap != null
         ? "<p>1인 예시 메뉴 합계 " +
           money(path.reduce((n, p) => n + menus[p.name][1], 0)) +
@@ -510,7 +519,7 @@ function result(resume = false) {
         : "") +
       '<div class="timeline">' +
       rows +
-      '</div><p>도보 거리와 체류 시간을 바탕으로 계산한 예상 일정이에요. 휴무와 현장 대기는 반영되지 않아요.</p><button class="primary full" onclick="planner()">' +
+      '</div><p>휴무와 현장 대기는 일정에 반영되지 않아요.</p><button class="primary full" onclick="planner()">' +
       ico("SlidersHorizontal") +
       ' 조건 바꿔 다시 짜기</button><button class="soft full" onclick="showList()">지도로 돌아가기</button>' +
       discoveryCard(),
