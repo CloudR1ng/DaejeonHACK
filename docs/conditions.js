@@ -1,0 +1,344 @@
+// Source-backed per-person menu examples. Missing prices are never treated as free.
+const noodleSource = "https://daejeontour.co.kr/month_djt/20";
+const menus = {
+  김화식당: ["칼국수", 7000, noodleSource],
+  "신도칼국수 본점": ["칼국수", 8000, noodleSource],
+  "미소본가 스마일칼국수": ["손칼국수", 8000, noodleSource],
+  키레이: [
+    "키레이 라멘",
+    8500,
+    "https://www.diningcode.com/profile.php?rid=EX2e3pblNGZ2",
+  ],
+  왕관식당: [
+    "콩나물밥",
+    6000,
+    "https://www.diningcode.com/profile.php?rid=K0msghYKZ7QI",
+  ],
+  선화동소머리해장국: [
+    "한우 소머리곰탕",
+    10000,
+    "https://www.diningcode.com/profile.php?rid=sr3UWJy2EHob",
+  ],
+  "은행나무 보리밥": ["보리밥", 6000, "https://daejeontour.co.kr/find_djt/1"],
+};
+const badges = [
+  [
+    "동구 착한가격업소",
+    "https://www.donggu.go.kr/dg/kor/contents/130",
+    ["김화식당", "신도칼국수 본점"],
+  ],
+  [
+    "대전시 인증 전통업소",
+    "https://www.daejeon.go.kr/fod/fodTraditionList.do?menuSeq=165",
+    ["광천식당", "진로집"],
+  ],
+  [
+    "중구 모범음식점",
+    "https://www.djjunggu.go.kr/prog/foodData/tour/sub04_02_02/FD02/list.do",
+    ["희락반점", "오프위고"],
+  ],
+];
+const badgeText = (p) =>
+  badges
+    .filter((b) => b[2].includes(p.name))
+    .map((b) => b[0])
+    .join(" · ");
+const money = (n) => n.toLocaleString("ko-KR") + "원";
+function priceText(p) {
+  const m = menus[p.name];
+  return m ? m[0] + " " + money(m[1]) : "";
+}
+function facts(p) {
+  const links = badges
+    .filter((b) => b[2].includes(p.name))
+    .map(([title, url]) => link(url, title + " ↗"));
+  const menu = menus[p.name];
+  if (menu) links.push(link(menu[2], priceText(p) + " · 메뉴 출처 ↗"));
+  const bus = transit[p.name];
+  if (bus)
+    links.push(
+      link(
+        "https://www.openstreetmap.org/node/" + bus[2],
+        ico("MapPin", 14) + safe(bus[0]) + " 정류장 · 직선 약 " + bus[1] + "m",
+      ),
+    );
+  return (
+    '<div class="facts">' +
+    links.join("") +
+    (menu
+      ? "<small>공개 자료의 1인 메뉴 예시예요. 현장 가격은 달라질 수 있어요.</small>"
+      : "") +
+    "<small>자료 조회 2026.12.21 · 상가 좌표 2025.06 기준</small></div>"
+  );
+}
+const categoryWords = {
+  보드게임: /보드게임|보드카페|루미큐브|부루마블|할리갈리/,
+  볼링: /볼링|스트라이크/,
+  방탈출: /방탈출|추리게임/,
+  만화: /만화|웹툰/,
+  오락실: /오락실|아케이드/,
+  그림: /그림|드로잉/,
+  전시: /전시|미술관|박물관/,
+  역사: /역사|근현대/,
+  사진: /사진|포토존|인생샷/,
+  산책: /산책|걷고|걷기|걷자|걸을만/,
+  쇼핑: /쇼핑|굿즈|기념품/,
+  휴식: /쉬고|휴식|쉬기|쉴곳|쉬자/,
+  체험: /체험/,
+  카페: /카페|커피|찻집/,
+  디저트: /디저트|케이크|푸딩/,
+  전통시장: /시장/,
+  중식: /중식|중국집|짜장|짬뽕/,
+  일식: /일식|라멘/,
+  한식: /한식/,
+  돈까스: /돈까스|돈가스/,
+  분식: /분식|떡볶이|튀김/,
+  만두: /만두|만둣국/,
+  칼국수: /칼국수/,
+  치킨: /치킨/,
+  간식: /간식|출출/,
+  식사: /식사|식당|점심|저녁밥|맛집|한끼|밥집|배고/,
+  실내: /실내|비오|비가오|비와|비오는|안에서/,
+  야외: /야외|실외|바깥/,
+  놀거리: /놀거리|놀고|놀이|놀만/,
+  먹거리: /먹거리|먹을만|먹고싶|먹을곳/,
+  착한가격: /착한가격/,
+  전통업소: /전통업소/,
+  모범음식점: /모범음식점/,
+};
+const extraTags = [
+  "놀거리",
+  "먹거리",
+  "커피",
+  "야외",
+  "역사",
+  "만화",
+  "오락실",
+  "그림",
+  "디저트",
+  "한식",
+  "일식",
+  "중식",
+  "돈까스",
+  "만두",
+  "치킨",
+  "분식",
+  "칼국수",
+];
+const tagChoices = [...Object.keys(examples), ...extraTags];
+// Specific menu and activity requests drive the route.
+
+function matches(p, t) {
+  if (t === "카페")
+    return p.tags.includes("카페") || p.tags.includes("만화카페");
+  if (t === "놀거리")
+    return (
+      p.cat === "놀거리" ||
+      p.tags.includes("보드게임") ||
+      p.tags.includes("그림")
+    );
+  if (t === "식사") return p.tags.includes(t) || p.tags.includes("만두");
+  return p.cat === t || p.tags.includes(t) || badgeText(p).includes(t);
+}
+const compact = (s) => s.replace(/[\s#,]/g, "").toLowerCase();
+const namedPlaces = stops
+  .map((p) => [compact(p.name), p.id])
+  .sort((a, b) => b[0].length - a[0].length);
+function parseNeeds(text) {
+  const s = compact(text);
+  const wants = [],
+    avoid = [],
+    blocked = [],
+    names = [];
+  let clean = s;
+  const negative =
+    "(?:은|는|이|가|을|를|도|에|로)?(?:가지말|말고|빼고|빼줘|빼|제외|싫|피해|안갈|안가|말아|금지|없는|없이|노노)";
+  for (const [name, id] of namedPlaces) {
+    if (!clean.includes(name)) continue;
+    const at = clean.indexOf(name);
+    const neg = clean.slice(at + name.length).match(new RegExp("^" + negative));
+    (neg ? blocked : names).push(id);
+    clean = clean.replace(name + (neg?.[0] || ""), " ");
+  }
+  clean = clean
+    .replace(/보드게임카페|보드카페/g, "보드게임")
+    .replace(/만화카페/g, "만화")
+    .replace(/방탈출카페/g, "방탈출")
+    .replace(/볼링장/g, "볼링");
+  for (const [tag, re] of Object.entries(categoryWords)) {
+    const hit = clean.match(re);
+    if (!hit) continue;
+    const neg = clean
+      .slice(hit.index + hit[0].length)
+      .match(new RegExp("^" + negative));
+    if (neg) {
+      avoid.push(tag);
+      clean = clean.replace(hit[0] + neg[0], " ");
+    } else wants.push(tag);
+  }
+  const amount = s.match(/(\d+(?:\.\d+)?|한|일|이|삼)(만|천)?(\d+천?)?원/);
+  const num = (v) => ({ 한: 1, 일: 1, 이: 2, 삼: 3 })[v] || Number(v);
+  const budget = amount
+    ? Math.round(
+        num(amount[1]) * ({ 만: 10000, 천: 1000 }[amount[2]] || 1) +
+          (parseInt(amount[3]) || 0) * (amount[3]?.endsWith("천") ? 1000 : 1),
+      ) - (s.includes("미만") ? 1 : 0)
+    : null;
+  const foot = s.match(
+    /(?:도보|걸어서|걸어|걷는시간)(?:로|서|최대)?(\d+)분|([0-9]+)분(?:이내|안에|정도)?(?:걸|걷|도보)/,
+  );
+  const time = s
+    .replace(foot?.[0] || "", "")
+    .match(/(?:(\d+|한|두|세|네)시간(반)?)?(\d+)분|(\d+|한|두|세|네)시간(반)?/);
+  const h = time?.[1] || time?.[4];
+  const duration = time
+    ? ({ 한: 1, 두: 2, 세: 3, 네: 4 }[h] || Number(h) || 0) * 60 +
+      (time[2] || time[5] ? 30 : 0) +
+      Number(time[3] || 0)
+    : null;
+  const origin = /대전역(?:근처|가까|주변|인근|에서|출발|옆)/.test(s)
+    ? 1
+    : /성심당(?:본점)?(?:근처|주변|에서|인근|출발|옆)/.test(s)
+      ? 0
+      : null;
+  const direct = /대전역/.test(s) && /(바로|곧장|직행|곧바로|다이렉트)/.test(s);
+  const toStation =
+    direct || /대전역(?:으로|에(?!서)|까지|복귀|도착)|기차|열차|ktx/.test(s);
+  const others = [
+    "양식",
+    "놀이동산",
+    "놀이공원",
+    "파스타",
+    "초밥",
+    "피자",
+    "수영장",
+    "노래방",
+    "동물원",
+    "영화관",
+    "술집",
+    "고기집",
+  ].filter((t) => clean.includes(t));
+  const inferred = infer(
+    clean.replace(
+      /대전역|성심당|근처|주변|추천해줘|추천|바로|이동|출발|직행|도보|\d+분/g,
+      "",
+    ),
+  ).filter((t) => !avoid.includes(t));
+  wants.sort(
+    (a, b) => clean.search(categoryWords[a]) - clean.search(categoryWords[b]),
+  );
+  const tags = [
+    ...new Set(
+      wants.length || names.length || direct || avoid.length || blocked.length
+        ? wants
+        : inferred,
+    ),
+  ];
+  return {
+    tags,
+    avoid,
+    blocked,
+    names,
+    budget,
+    origin,
+    foot: foot ? +(foot[1] || foot[2]) : null,
+    duration,
+    direct,
+    toStation,
+    others,
+  };
+}
+function eligible(p, c, from, strict = false) {
+  if (c.origin != null && walk(from, p.id) > 15) return false;
+  if (
+    c.others.length ||
+    c.blocked.includes(p.id) ||
+    c.avoid.some((t) => matches(p, t))
+  )
+    return false;
+  if (c.budget != null && (!menus[p.name] || menus[p.name][1] > c.budget))
+    return false;
+  if (c.foot != null && walk(from, p.id) > c.foot) return false;
+  if (
+    c.tags.some(
+      (t) =>
+        ["실내", "야외", "전통업소", "모범음식점", "착한가격"].includes(t) &&
+        !matches(p, t),
+    )
+  )
+    return false;
+  if (!strict) return true;
+  if (c.names.length && !c.names.includes(p.id)) return false;
+  const requested = c.tags.filter(
+    (t) => !["실내", "야외", "체험", "놀거리", "먹거리"].includes(t),
+  );
+  if (requested.length) return requested.every((t) => matches(p, t));
+  return c.tags.every((t) => matches(p, t));
+}
+function describeNeeds(c) {
+  return [
+    ...c.tags,
+    ...c.names.map((i) => places[i].name),
+    ...c.avoid.map((t) => t + " 제외"),
+    ...c.blocked.map((i) => places[i].name + " 제외"),
+    ...c.others.map((t) => t + " 미등록"),
+    c.budget != null ? "1인 " + money(c.budget) + " 이하" : "",
+    c.foot != null ? "도보 " + c.foot + "분 이내" : "",
+    c.duration != null ? c.duration + "분" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function structuredSearch(text) {
+  const c = parseNeeds(text);
+  const use =
+    c.origin != null ||
+    c.avoid.length ||
+    c.budget != null ||
+    c.foot != null ||
+    c.names.length ||
+    c.blocked.length ||
+    c.others.length ||
+    c.tags.some((t) => categoryWords[t]?.test(compact(text)));
+  return use ? c : null;
+}
+function courseMatch(p, tags) {
+  const specific = tags.filter(
+    (t) =>
+      ![
+        "실내",
+        "야외",
+        "체험",
+        "놀거리",
+        "먹거리",
+        "식사",
+        "카페",
+        "간식",
+      ].includes(t),
+  );
+  if (!specific.length) return !tags.length || tags.some((t) => matches(p, t));
+  if (specific.some((t) => matches(p, t))) return true;
+  if (
+    tags.includes("식사") &&
+    !specific.some((t) =>
+      [
+        "일식",
+        "한식",
+        "중식",
+        "돈까스",
+        "칼국수",
+        "만두",
+        "치킨",
+        "분식",
+      ].includes(t),
+    ) &&
+    matches(p, "식사")
+  )
+    return true;
+  if (tags.includes("간식") && matches(p, "간식")) return true;
+  return (
+    tags.includes("카페") &&
+    !specific.includes("보드게임") &&
+    matches(p, "카페")
+  );
+}

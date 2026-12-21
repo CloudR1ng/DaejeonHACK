@@ -12,6 +12,7 @@ const back = (label = "장소 목록", action = "showList()") =>
   label +
   "</button>";
 function detail(id, auto = true) {
+  document.body.classList.remove("planning");
   if (view !== "detail") active = view;
   view = "detail";
   header();
@@ -21,7 +22,7 @@ function detail(id, auto = true) {
     src = Array.isArray(p.src) ? p.src : source[p.src];
   const tags = p.tags.map((t) => "<span>#" + t + "</span>").join("");
   show(
-    (active === "result" ? back("내 코스", "result()") : back()) +
+    (active === "result" ? back("내 코스", "result(true)") : back()) +
       '<div class="detail c' +
       cats.indexOf(p.cat) +
       '">' +
@@ -43,7 +44,9 @@ function detail(id, auto = true) {
       walk(start, id) +
       "분 · 예상 체류 " +
       p.dwell +
-      '분</div><div class="sources">' +
+      "분</div>" +
+      facts(p) +
+      '<div class="sources">' +
       mapLink(p) +
       " " +
       link(src[1], src[0] + " ↗") +
@@ -135,30 +138,81 @@ function saveReview(id, r) {
   $("modal").close();
   detail(id, false);
 }
-let must = null;
-function includeStop(id) {
-  must = id;
-  request = "";
-  only = false;
+let must = null,
+  inherited = null,
+  priority = "";
+function showPriority() {
+  if (!planTags.includes(priority)) priority = "";
+  const box = $("priority-box");
+  box.hidden = planTags.length < 2;
+  box.innerHTML =
+    '꼭 넣을 활동<select id="priority"><option value="">최대한 골고루</option>' +
+    planTags
+      .map(
+        (t) =>
+          "<option " +
+          (priority === t ? "selected" : "") +
+          ">" +
+          t +
+          "</option>",
+      )
+      .join("") +
+    "</select>";
+  $("priority").onchange = (e) => (priority = e.target.value);
+}
+function preparePlan(text, pinned = null, filters = null, tags = []) {
+  const c = parseNeeds(text);
+  inherited = filters;
+  priority = "";
+  must = pinned;
   excluded.clear();
-  planTags = [];
+  request = text;
+  only = false;
+  planTags = [...new Set([...tags, ...c.tags])].filter(
+    (t) => !c.avoid.includes(t),
+  );
+  if (c.origin != null) {
+    start = c.origin;
+    station = start === 0;
+    header();
+  }
+  if (c.toStation) station = true;
+  if (c.duration > 0) minutes = Math.min(c.duration, 240);
+}
+function includeStop(id) {
+  preparePlan("", id);
   planner();
 }
 $("plan").onclick = () => {
-  must = null;
-  excluded.clear();
-  request = "";
-  planTags = [...new Set([...picks, ...(subcat in examples ? [subcat] : [])])];
-  only = saved && !!hearts.size;
+  const q = $("query").value.trim();
+  const filters =
+    cat || q
+      ? {
+          label: [cats[cat], subcat, q].filter(Boolean).join(" · "),
+          ids: new Set(visible.map((p) => p.id)),
+        }
+      : null;
+  preparePlan(q, null, filters, [...picks, ...(subcat ? [subcat] : [])]);
+  only = saved;
   planner();
 };
 function planner() {
   view = "planner";
+  document.body.classList.add("planning");
   show(
     back() +
       "<h2>어떤 하루를 보낼까요?</h2><p>" +
       places[start].name +
       "에서 걸어서 갈 수 있는 코스를 찾아요.</p>" +
+      (inherited
+        ? '<button class="soft full" id="drop-filter">' +
+          safe(inherited.label) +
+          " · 검색 결과 " +
+          inherited.ids.size +
+          "곳에서 선택 " +
+          ico("X", 15) +
+          "</button>"
+        : "") +
       (must !== null
         ? '<button class="soft" onclick="must=null;this.remove()">' +
           places[must].name +
@@ -166,11 +220,11 @@ function planner() {
           ico("X", 15) +
           "</button>"
         : "") +
-      '<h3>하고 싶은 일</h3><textarea id="wish" maxlength="140" placeholder="시장 간식 먹고 사진도 찍고 싶어">' +
+      '<h3>하고 싶은 일</h3><textarea id="wish" maxlength="200" placeholder="시장 간식 먹고 사진도 찍고 싶어">' +
       safe(request) +
-      '</textarea><div id="intent" class="options">' +
+      '</textarea><p class="faint" id="needs"></p><div id="intent" class="options">' +
       tagButtons("plan") +
-      "</div>" +
+      '</div><label id="priority-box"></label>' +
       '<h3>남은 시간 <em id="mins">' +
       minutes +
       '분</em></h3><input id="time" type="range" aria-label="남은 시간" min="30" max="240" step="5" value="' +
@@ -186,13 +240,32 @@ function planner() {
           hearts.size +
           ")</label>"
         : "") +
-      '<p>실시간 영업과 대기 시간은 제외한 예상 일정이에요. 문장에서 추정한 태그는 직접 바꿀 수 있어요.</p><button id="generate" class="primary full">' +
+      '<p>영업 여부와 대기 시간은 반영 전이에요. 예산을 넣으면 가격 근거가 있는 1인 메뉴만 추천해요.</p><div class="plan-actions"><button class="soft" id="go-station">대전역 직행</button><button id="generate" class="primary">' +
       ico("Sparkles") +
-      " 맞춤 코스 만들기</button>",
+      " 맞춤 코스 만들기</button></div>",
   );
+  showPriority();
+  if ($("drop-filter"))
+    $("drop-filter").onclick = () => {
+      preparePlan("");
+      planner();
+    };
+  $("needs").textContent = describeNeeds({ ...parseNeeds(request), tags: [] });
   $("wish").oninput = (e) => {
     request = e.target.value;
-    planTags = infer(request);
+    const c = parseNeeds(request);
+    planTags = c.tags;
+    showPriority();
+    $("needs").textContent = describeNeeds({ ...c, tags: [] });
+    if (c.toStation) {
+      station = true;
+      $("end").checked = true;
+    }
+    if (c.duration != null && c.duration > 0 && c.duration <= 240) {
+      minutes = c.duration;
+      $("time").value = minutes;
+      $("mins").textContent = minutes + "분";
+    }
     $("intent").innerHTML = tagButtons("plan");
   };
   $("time").oninput = (e) => {
@@ -205,23 +278,101 @@ function planner() {
     excluded.clear();
     result();
   };
-  refresh(places);
+  $("go-station").onclick = directTrip;
+  if (window.innerWidth > 780) refresh(places);
 }
-function result() {
+function directTrip() {
+  document.body.classList.remove("planning");
+  view = "direct";
+  const travel = walk(start, 1),
+    left = minutes - travel;
+  show(
+    back("조건 바꾸기", "planner()") +
+      "<h2>대전역으로 바로 가기</h2><p>" +
+      (start === 1
+        ? "이미 출발지가 대전역이에요."
+        : places[start].name +
+          "에서 약 " +
+          routes[start][1][0] +
+          "m · 도보 " +
+          travel +
+          "분") +
+      "</p><h3>" +
+      (left < 0
+        ? "예상 이동 시간이 " + -left + "분 더 길어요."
+        : "도착 후 예상 여유 " + left + "분") +
+      "</h3><p>" +
+      (left < 10
+        ? "역 도착 후 여유가 10분 미만이에요."
+        : "열차를 타기 전에 여유가 있어요.") +
+      "</p>" +
+      mapLink(places[1]) +
+      '<button class="soft full" onclick="showList()">지도로 돌아가기</button>',
+  );
+  refresh(start === 1 ? [places[1]] : [places[start], places[1]], true);
+}
+function result(resume = false) {
+  document.body.classList.remove("planning");
   view = "result";
-  lastPlan = optimize(minutes, planTags, station, only, excluded, must);
+  if (!resume) {
+    const c = { ...parseNeeds(request), tags: planTags };
+    if (c.origin != null) {
+      start = c.origin;
+      header();
+    }
+    if (c.direct) return directTrip();
+    const required = [
+      ...new Set([...c.names, ...(must === null ? [] : [must])]),
+    ];
+    excluded = new Set(
+      stops
+        .filter(
+          (p) =>
+            (inherited && !inherited.ids.has(p.id)) ||
+            !eligible(p, c, start) ||
+            (!required.includes(p.id) && !courseMatch(p, planTags)),
+        )
+        .map((p) => p.id),
+    );
+    lastPlan = optimize(
+      minutes,
+      planTags,
+      station,
+      only,
+      excluded,
+      required,
+      priority,
+      c.budget,
+    );
+    if (
+      !lastPlan &&
+      station &&
+      minutes <= walk(start, 1) + 20 &&
+      !required.length &&
+      c.budget == null &&
+      !c.others.length &&
+      !planTags.length &&
+      !only
+    )
+      return directTrip();
+    beginDiscovery(lastPlan);
+  }
   const top = back("조건 바꾸기", "planner()");
   if (!lastPlan) {
     show(
       top +
-        "<h2>조건에 맞는 코스가 없어요</h2><p>남은 시간을 늘리거나 태그와 저장 조건을 바꿔 보세요." +
+        "<h2>조건에 맞는 코스가 없어요</h2><p>" +
+        safe(describeNeeds({ ...parseNeeds(request), tags: planTags })) +
+        "</p><p>남은 시간을 늘리거나 태그와 저장 조건을 바꿔 보세요." +
         (station ? " 대전역까지 걷는 시간과 여유 10분도 포함돼요." : "") +
-        '</p><button class="primary full" onclick="planner()">다시 설정하기</button>',
+        '</p><button class="primary full" onclick="planner()">다시 설정하기</button><button class="soft full" onclick="directTrip()">대전역으로 바로 가기</button>',
     );
     refresh(places);
     return;
   }
-  const { path, elapsed, walking } = lastPlan;
+  const { path, elapsed, walking } = showingSwap
+    ? discovery.alternative
+    : lastPlan;
   const points = [places[start], ...path, ...(station ? [places[1]] : [])];
   let sum = 0;
   const rows = points
@@ -230,7 +381,7 @@ function result() {
       sum += step;
       const t = sum;
       sum += p.dwell;
-      const match = p.tags.filter((t) => planTags.includes(t));
+      const match = planTags.filter((t) => matches(p, t));
       return (
         (i
           ? '<div class="leg">' +
@@ -241,7 +392,9 @@ function result() {
             step +
             "분</div>"
           : "") +
-        '<div class="step"><span>' +
+        '<div class="step"' +
+        (p.id > 1 ? ' data-stop="' + p.id + '"' : "") +
+        "><span>" +
         (p.id > 1 ? i : ico(p.icon, 17)) +
         '</span><div class="grow"><strong>' +
         p.name +
@@ -249,6 +402,8 @@ function result() {
         (i ? t + "분 후 도착" : "출발") +
         (p.dwell ? " · " + p.dwell + "분 머물기" : "") +
         "</div>" +
+        (priceText(p) ? '<div class="price">' + priceText(p) + "</div>" : "") +
+        (badgeText(p) ? '<span class="seal">' + badgeText(p) + "</span>" : "") +
         (match.length ? "<em>" + match.join(" · ") + "</em>" : "") +
         "</div>" +
         (p.id > 1
@@ -264,7 +419,25 @@ function result() {
       );
     })
     .join("");
-  const missing = planTags.filter((t) => !path.some((p) => p.tags.includes(t)));
+  const cap = parseNeeds(request).budget;
+  const missing = planTags.filter((t) => !path.some((p) => matches(p, t)));
+  const longer =
+    missing.length && minutes < 240
+      ? optimize(
+          240,
+          planTags,
+          station,
+          only,
+          excluded,
+          [...parseNeeds(request).names, ...(must === null ? [] : [must])],
+          priority,
+          cap,
+        )
+      : null;
+  const more =
+    longer && planTags.every((t) => longer.path.some((p) => matches(p, t)))
+      ? Math.ceil((longer.elapsed + (station ? 10 : 0)) / 5) * 5
+      : 0;
   show(
     top +
       "<h2>" +
@@ -278,6 +451,20 @@ function result() {
       "분 · 여유 " +
       (minutes - elapsed) +
       "분</p>" +
+      (cap != null
+        ? "<p>1인 예시 메뉴 합계 " +
+          money(path.reduce((n, p) => n + menus[p.name][1], 0)) +
+          " · 예산 " +
+          money(cap) +
+          "</p>"
+        : "") +
+      (more
+        ? '<button class="soft full" onclick="minutes=' +
+          more +
+          ';result()">' +
+          more +
+          "분으로 늘려 모두 담기</button>"
+        : "") +
       (missing.length
         ? "<p>이번 코스에서 빠진 태그 · " + missing.join(", ") + "</p>"
         : "") +
@@ -285,9 +472,11 @@ function result() {
       rows +
       '</div><p>도보 거리와 체류 시간을 바탕으로 계산한 예상 일정이에요. 휴무와 현장 대기는 반영되지 않아요.</p><button class="primary full" onclick="planner()">' +
       ico("SlidersHorizontal") +
-      ' 조건 바꿔 다시 짜기</button><button class="soft full" onclick="showList()">지도로 돌아가기</button>',
+      ' 조건 바꿔 다시 짜기</button><button class="soft full" onclick="showList()">지도로 돌아가기</button>' +
+      discoveryCard(),
   );
   refresh(points, true);
+  watchCourse();
 }
 function art(p) {
   const shape = {

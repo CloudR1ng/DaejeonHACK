@@ -2,12 +2,12 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const root = require("node:path").join(__dirname, "../docs");
 const assert = require("node:assert/strict");
-const logic = ["network.js", "recommend.js"]
+const logic = ["network.js", "recommend.js", "conditions.js", "discover.js"]
   .map((f) => fs.readFileSync(root + "/" + f, "utf8"))
   .join("\n");
 const app = vm.runInNewContext(
   logic +
-    ";({places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
+    ";({parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
 );
 const { places, infer, optimize, routes, score, walk, hearts } = app;
 assert.equal(
@@ -93,4 +93,43 @@ assert(
 );
 console.log(
   "OK: map data, Korean intents, score ranges, 96 time scenarios, saved and required stops",
+);
+
+app.setStart(0);
+const find = (text) => {
+  const c = app.parseNeeds(text);
+  return places.slice(2).filter((p) => app.eligible(p, c, c.origin ?? 0, true));
+};
+assert.equal(find("칼국수").length, 4);
+assert.equal(find("친구랑 보드게임 하고 싶다").length, 4);
+assert(find("대전역 근처 카페").length > 0);
+assert(
+  find("카페 말고 산책하고 싶어").every(
+    (p) => p.tags.includes("산책") && !app.matches(p, "카페"),
+  ),
+);
+assert(find("1만원 이하 식당 추천해줘").length > 0);
+assert.equal(find("500원 이하 식당").length, 0);
+assert(app.parseNeeds("30분 대전역으로 바로 이동").direct);
+const wishes = app.parseNeeds("보드게임 하고 방탈출하고 사진도 찍고 싶어").tags;
+assert.equal(wishes.join(), "보드게임,방탈출,사진");
+const all = optimize(240, wishes, true, false, new Set());
+assert(wishes.every((t) => all.path.some((p) => app.matches(p, t))));
+const locked = optimize(100, wishes, true, false, new Set(), [], "보드게임");
+assert(locked.path.some((p) => p.tags.includes("보드게임")));
+const tags = ["칼국수"],
+  skip = new Set(
+    places.filter((p) => !p.tags.includes(tags[0])).map((p) => p.id),
+  );
+const noodle = optimize(100, tags, true, false, skip);
+const swap = app.discover(noodle, {
+  limit: 100,
+  tags,
+  toStation: true,
+  skip,
+  required: [],
+});
+assert(swap.p.tags.includes("칼국수") && swap.alternative.elapsed <= 90);
+console.log(
+  "OK: compound searches, exclusions, price, direct trip, priority and discovery",
 );

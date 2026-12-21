@@ -88,7 +88,7 @@ function infer(s) {
     .map((v) => v[0]);
 }
 function score(p, tags = picks) {
-  const matched = tags.filter((t) => p.tags.includes(t));
+  const matched = tags.filter((t) => matches(p, t));
   const fit = tags.length
     ? Math.min(50, Math.round((50 * matched.length) / Math.min(tags.length, 2)))
     : 25;
@@ -113,24 +113,36 @@ function score(p, tags = picks) {
   };
 }
 // Enumerate short, diverse itineraries. Reserve 10 minutes before a station departure.
-function optimize(minutes, tags, station, only, exclude, must = null) {
+function optimize(
+  minutes,
+  tags,
+  station,
+  only,
+  exclude,
+  must = null,
+  priority = "",
+  budget = null,
+) {
+  const required = must === null ? [] : [must].flat();
   const pool = stops
     .filter((p) => (!only || hearts.has(p.id)) && !exclude.has(p.id))
     .map((p) => ({ p, ...score(p, tags) }))
     .filter(
-      ({ p, matched }) => !tags.length || matched.length || p.id === must,
+      ({ p, matched }) =>
+        !tags.length || matched.length || required.includes(p.id),
     );
   const path = [];
   const covered = new Set();
   const available = minutes - (station ? 10 : 0);
   let best = null;
-  function search(last, elapsed, walking, value) {
+  function search(last, elapsed, walking, value, spent = 0) {
     const finish = station ? walk(last, 1) : 0;
     if (elapsed + finish > available) return;
     const utility = value - 1.3 * (walking + finish);
     if (
       path.length &&
-      (must === null || path.includes(places[must])) &&
+      (!priority || covered.has(priority)) &&
+      required.every((i) => path.includes(places[i])) &&
       (!best || best.utility < utility)
     )
       best = {
@@ -142,18 +154,34 @@ function optimize(minutes, tags, station, only, exclude, must = null) {
     if (path.length >= 4) return;
     for (const { p, matched, personal } of pool) {
       if (elapsed + p.dwell > available || path.includes(p)) continue;
+      const cost = budget == null ? 0 : (menus[p.name]?.[1] ?? Infinity);
+      if (budget != null && spent + cost > budget) continue;
+      const extra = matched.filter((t) => !covered.has(t));
+      if (tags.length && !extra.length && !required.includes(p.id)) continue;
       const repeat = path.some((q) => q.cat === p.cat);
       if (
         repeat &&
+        !required.includes(p.id) &&
+        !extra.length &&
         (p.cat !== "놀거리" || path.some((q) => q.tags[0] === p.tags[0]))
       )
         continue;
       const next = walk(last, p.id);
-      const extra = matched.filter((t) => !covered.has(t));
-      const gain = 30 + extra.length * 70 + personal + (repeat ? -12 : 10);
+      const gain =
+        30 +
+        extra.length * 300 +
+        (extra.includes(tags[0]) ? 25 : 0) +
+        personal +
+        (repeat ? -12 : 10);
       path.push(p);
       for (const t of extra) covered.add(t);
-      search(p.id, elapsed + next + p.dwell, walking + next, value + gain);
+      search(
+        p.id,
+        elapsed + next + p.dwell,
+        walking + next,
+        value + gain,
+        spent + cost,
+      );
       for (const t of extra) covered.delete(t);
       path.pop();
     }

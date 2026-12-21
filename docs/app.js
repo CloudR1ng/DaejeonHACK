@@ -189,6 +189,7 @@ function fit(points) {
   );
 }
 function pins(points, order = false, selected = -1) {
+  hidePreview();
   markers.clearLayers();
   traces.clearLayers();
   const size = map.getSize();
@@ -221,6 +222,7 @@ function pins(points, order = false, selected = -1) {
   for (const node of [
     $("origin"),
     $("about"),
+    $("chat-launch"),
     document.querySelector(".toolbar"),
   ]) {
     const r = node.getBoundingClientRect();
@@ -386,7 +388,9 @@ function pins(points, order = false, selected = -1) {
       zIndexOffset: named ? 1000 : 0,
     }).addTo(markers);
     marker.getElement().setAttribute("aria-label", title);
+    if (!cluster && !fixed) attachPreview(marker.getElement(), p);
     marker.on("click", () => {
+      hidePreview();
       if (cluster) {
         const bounds = L.latLngBounds(members.map((m) => m.xy));
         const zoom = Math.max(
@@ -524,6 +528,7 @@ function header() {
     ico("ChevronDown", 15);
 }
 function showList() {
+  document.body.classList.remove("planning");
   view = "list";
   $("subview").hidden = true;
   $("explore").hidden = false;
@@ -532,7 +537,7 @@ function showList() {
 let subcat = "";
 const subcats = [
   [],
-  ["전통시장", "칼국수", "한식", "분식"],
+  ["전통시장", "칼국수", "한식", "일식", "중식", "분식"],
   ["보드게임", "볼링", "방탈출", "오락실", "만화"],
   ["디저트", "커피", "그림", "휴식"],
 ];
@@ -546,6 +551,12 @@ function quick(t) {
   render();
 }
 function render(auto = true) {
+  const q = compact($("query").value);
+  const conditions = q ? structuredSearch(q) : null;
+  if (conditions?.origin != null && start !== conditions.origin) {
+    start = conditions.origin;
+    station = start === 0;
+  }
   header();
   $("quick").innerHTML = subcats[cat]
     .map(
@@ -573,7 +584,6 @@ function render(auto = true) {
     " 태그" +
     (picks.length ? " " + picks.length : "");
   $("tags").classList.toggle("on", !!picks.length);
-  const q = $("query").value.replace(/[ #]/g, "");
   visible = stops.filter(
     (p) =>
       (!saved || hearts.has(p.id)) &&
@@ -581,26 +591,33 @@ function render(auto = true) {
         p.cat === cats[cat] ||
         (cat === 2 && p.tags.includes("보드게임"))) &&
       (!subcat || p.tags.includes(subcat)) &&
-      [
-        p.name,
-        p.cat,
-        p.address,
-        p.desc,
-        ...p.tags,
-        p.tags.includes("보드게임") ? "보드게임카페" : "",
-        p.tags.includes("볼링") ? "볼링장" : "",
-      ]
-        .join("")
-        .replaceAll(" ", "")
-        .includes(q),
+      (conditions
+        ? eligible(p, conditions, start, true) &&
+          (conditions.origin === null || walk(start, p.id) <= 15)
+        : [
+            p.name,
+            p.cat,
+            p.address,
+            p.desc,
+            ...p.tags,
+            p.tags.includes("보드게임") ? "보드게임카페" : "",
+            p.tags.includes("볼링") ? "볼링장" : "",
+          ]
+            .join("")
+            .replaceAll(" ", "")
+            .toLowerCase()
+            .includes(q)),
   );
   const sort = $("sort").selectedIndex;
   visible.sort((a, b) =>
-    sort === 1
+    sort === 1 || conditions?.origin != null
       ? routes[start][a.id][0] - routes[start][b.id][0]
       : sort === 2
         ? a.dwell - b.dwell
-        : score(b).total - score(a).total,
+        : (!q && !picks.length && start === 0
+            ? Number(a.name.startsWith("성심당")) -
+              Number(b.name.startsWith("성심당"))
+            : 0) || score(b).total - score(a).total,
   );
   $("count").innerHTML =
     (saved ? "저장한 장소" : "주변 장소") + " <em>" + visible.length + "</em>";
@@ -623,8 +640,12 @@ function render(auto = true) {
           "</small><strong>" +
           p.name +
           '</strong><span class="line">' +
+          (priceText(p) ? priceText(p) + " · " : "") +
           p.desc +
           '</span><span class="chips">' +
+          (badgeText(p)
+            ? '<span class="seal">' + badgeText(p) + "</span>"
+            : "") +
           p.tags
             .slice(0, 2)
             .map((t) => "<span>#" + t + "</span>")
@@ -648,13 +669,15 @@ function render(auto = true) {
 }
 function tagButtons(target) {
   const arr = target === "picks" ? picks : planTags;
-  return Object.keys(examples)
+  return tagChoices
     .map(
       (t) =>
         '<button aria-pressed="' +
         arr.includes(t) +
         '" onclick="toggleTag(this,' +
+        "'" +
         target +
+        "'" +
         ",'" +
         t +
         "')\">" +
@@ -663,10 +686,12 @@ function tagButtons(target) {
     )
     .join("");
 }
-function toggleTag(b, arr, t) {
+function toggleTag(b, target, t) {
+  const arr = target === "picks" ? picks : planTags;
   if (arr.includes(t)) arr.splice(arr.indexOf(t), 1);
   else arr.push(t);
   b.setAttribute("aria-pressed", arr.includes(t));
+  if (target === "plan") showPriority();
 }
 $("tags").onclick = () => {
   const before = picks.slice();
@@ -685,3 +710,59 @@ $("tags").onclick = () => {
     { once: true },
   );
 };
+
+function hidePreview() {
+  $("preview")?.remove();
+}
+function attachPreview(node, p) {
+  node.removeAttribute("title");
+  const pin = node.querySelector(".marker-wrap");
+  function preview() {
+    if (!node.isConnected) return;
+    hidePreview();
+    const el = document.createElement("aside");
+    el.id = "preview";
+    el.className = "c" + cats.indexOf(p.cat);
+    el.innerHTML =
+      art(p) +
+      "<div><small>" +
+      p.tags.slice(0, 3).join(" · ") +
+      "</small><strong>" +
+      p.name +
+      "</strong>" +
+      p.desc +
+      '<div class="price">도보 ' +
+      walk(start, p.id) +
+      "분 · " +
+      (priceText(p) || "체류 " + p.dwell + "분") +
+      "</div></div>";
+    $("stage").append(el);
+    const r = pin.querySelector(".bubble").getBoundingClientRect(),
+      s = $("stage").getBoundingClientRect();
+    el.style.left =
+      Math.max(
+        6,
+        Math.min(
+          s.width - el.offsetWidth - 6,
+          r.left + r.width / 2 - s.left - el.offsetWidth / 2,
+        ),
+      ) + "px";
+    el.style.top =
+      (r.top - s.top > el.offsetHeight + 16
+        ? r.top - s.top - el.offsetHeight - 10
+        : Math.min(s.height - el.offsetHeight - 6, r.bottom - s.top + 18)) +
+      "px";
+  }
+  pin.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "touch") preview();
+  });
+  pin.addEventListener("pointerleave", hidePreview);
+  node.addEventListener("focus", (e) => {
+    if (node.matches(":focus-visible")) preview();
+  });
+  node.addEventListener("blur", hidePreview);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hidePreview();
+});
+map.on("movestart", hidePreview);

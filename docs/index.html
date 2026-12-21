@@ -15,6 +15,7 @@
     <link rel="icon" href="loaf.svg" />
     <link rel="stylesheet" href="vendor/leaflet.css" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="guide.css?v=1221a" />
   </head>
   <body>
     <header>
@@ -65,13 +66,54 @@
         <div id="toast" role="status" hidden></div>
       </div>
     </main>
+    <button
+      id="chat-launch"
+      aria-label="AI 여행 채팅 열기"
+      aria-haspopup="dialog"
+      aria-controls="chat"
+    >
+      <img alt="" src="loaf.svg" /><span>AI</span>
+    </button>
+    <dialog id="chat" aria-labelledby="chat-title">
+      <div class="chat-top">
+        <img alt="" src="loaf.svg" />
+        <div class="grow">
+          <h2 id="chat-title">빵다음 여행 도우미</h2>
+          <span id="chat-start"></span>
+        </div>
+        <button id="chat-reset" title="새 대화" aria-label="새 대화"></button>
+        <button id="chat-close" aria-label="채팅 닫기"></button>
+      </div>
+      <div
+        id="conversation"
+        role="log"
+        aria-label="여행 추천 대화"
+        aria-live="polite"
+      ></div>
+      <form id="chat-input">
+        <input
+          id="ask"
+          type="text"
+          maxlength="200"
+          autocomplete="off"
+          placeholder="어떤 걸 하고 싶어요?"
+          aria-label="여행 질문"
+          enterkeyhint="send"
+        />
+        <button aria-label="전송" disabled></button>
+      </form>
+    </dialog>
     <dialog id="modal"></dialog>
     <script src="vendor/leaflet.js"></script>
     <script src="vendor/icons.js"></script>
     <script src="streets.js"></script>
     <script src="network.js"></script>
-    <script src="recommend.js"></script>
-    <script src="app.js"></script>
-    <script src="views.js"></script>
+    <script src="recommend.js?v=1221a"></script>
+    <script src="transit.js?v=1221a"></script>
+    <script src="conditions.js?v=1221a"></script>
+    <script src="app.js?v=1221a"></script>
+    <script src="discover.js?v=1221a"></script>
+    <script src="views.js?v=1221a"></script>
+    <script src="chat.js?v=1221a"></script>
   </body>
 </html>
