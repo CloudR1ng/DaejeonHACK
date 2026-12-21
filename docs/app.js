@@ -67,8 +67,10 @@ function notice(text) {
 function save(k, v) {
   try {
     localStorage.setItem("bread-v1-" + k, JSON.stringify(v));
+    return true;
   } catch {
-    notice("이 브라우저에서는 임시로만 저장돼요.");
+    if (k === "hearts") notice("이 브라우저에서는 임시로만 저장돼요.");
+    return false;
   }
 }
 function modal(title, content) {
@@ -194,6 +196,7 @@ function pins(points, order = false, selected = -1) {
   traces.clearLayers();
   const size = map.getSize();
   const small = size.x < 600;
+  if (!size.x || !size.y) return;
   const busy = !order && points.length > 8 && map.getZoom() < 18.5;
   const groups = [];
   const priority = (p) => (p.id < 2 ? 0 : p.meta.label ? 1 : 2);
@@ -207,7 +210,7 @@ function pins(points, order = false, selected = -1) {
   while (pending.length) {
     const entry = pending.shift();
     const near = pending.filter(
-      (e) => entry.xy.distanceTo(e.xy) < (small ? 38 : 43),
+      (e) => entry.xy.distanceTo(e.xy) < (size.y < 220 ? 58 : small ? 38 : 43),
     );
     if (near.length >= 2) {
       for (const e of near) {
@@ -254,7 +257,9 @@ function pins(points, order = false, selected = -1) {
     .filter((e) => !e.absorbed)
     .sort(
       (a, b) =>
-        priority(a.p) - priority(b.p) || b.members.length - a.members.length,
+        Number(b.p.id === selected) - Number(a.p.id === selected) ||
+        priority(a.p) - priority(b.p) ||
+        b.members.length - a.members.length,
     );
   for (const { p, xy, members } of layout) {
     if (xy.x < -12 || xy.y < -12 || xy.x > size.x + 12 || xy.y > size.y + 12)
@@ -263,7 +268,9 @@ function pins(points, order = false, selected = -1) {
       current = selected === p.id,
       cluster = members.length > 1;
     const named =
-      !cluster && (fixed || current || p.meta.label || points.length <= 7);
+      !cluster &&
+      (current ||
+        (size.y >= 210 && (fixed || p.meta.label || points.length <= 7)));
     const sz = fixed ? 38 : small ? 29 : 33;
     const width = named
       ? Math.max(sz, Math.min(170, p.name.length * (small ? 11 : 12) + 16))
@@ -294,7 +301,18 @@ function pins(points, order = false, selected = -1) {
       }
     }
     const best = candidates.sort((a, b) => a.dist - b.dist)[0];
-    if (!best) continue;
+    if (!best) {
+      // Retain crowded stops in the nearest expandable group on narrow screens.
+      const nearest = groups
+        .filter((g) => !g.fixed && !g.current)
+        .sort((a, b) => xy.distanceTo(a.xy) - xy.distanceTo(b.xy))[0];
+      if (busy && nearest) {
+        nearest.members.push(...members);
+        nearest.cluster = true;
+        nearest.named = false;
+      }
+      continue;
+    }
     obstacles.push(best.r);
     groups.push({
       p,
@@ -468,7 +486,17 @@ function chooseStart() {
       .join(""),
   );
 }
+let listStart = 0;
 function changeStart(i) {
+  if (parseNeeds($("query").value).origin != null && i !== start) {
+    $("query").value = $("query")
+      .value.replace(
+        /(?:대전역|성심당(?:\s*본점)?)\s*(?:근처|가까운|주변|인근|에서|출발|옆)/g,
+        "",
+      )
+      .trim();
+  }
+  listStart = i;
   start = i;
   station = i === 0;
   $("modal").close();
@@ -493,7 +521,7 @@ function reset() {
   subcat = "";
   picks = [];
   $("query").value = "";
-  start = 0;
+  start = listStart = 0;
   station = true;
   minutes = 100;
   $("sort").selectedIndex = 0;
@@ -514,13 +542,14 @@ function saveButton(p) {
 }
 function heart(i) {
   hearts.has(i) ? hearts.delete(i) : hearts.add(i);
-  save("hearts", [...hearts]);
+  const persisted = save("hearts", [...hearts]);
   if (view === "list") {
     const y = $("list").scrollTop;
     render(false);
     $("list").scrollTop = y;
   } else detail(i, false);
-  notice(hearts.has(i) ? "저장한 장소에 담았어요" : "저장을 취소했어요");
+  if (persisted)
+    notice(hearts.has(i) ? "저장한 장소에 담았어요" : "저장을 취소했어요");
 }
 function header() {
   $("saved").innerHTML =
@@ -542,7 +571,7 @@ function showList() {
 let subcat = "";
 const subcats = [
   [],
-  ["전통시장", "칼국수", "한식", "일식", "중식", "분식"],
+  ["전통시장", "칼국수", "한식", "일식", "중식", "양식", "분식"],
   ["보드게임", "볼링", "방탈출", "오락실", "만화"],
   ["디저트", "커피", "그림", "휴식"],
 ];
@@ -555,11 +584,20 @@ function quick(t) {
   subcat = subcat === t ? "" : t;
   render();
 }
+function inCategory(p) {
+  return (
+    (!cat ||
+      p.cat === cats[cat] ||
+      (cat === 2 && p.tags.includes("보드게임"))) &&
+    (!subcat || p.tags.includes(subcat))
+  );
+}
 function render(auto = true) {
   const q = compact($("query").value);
   const conditions = q ? structuredSearch(q) : null;
-  if (conditions?.origin != null && start !== conditions.origin) {
-    start = conditions.origin;
+  const origin = conditions?.origin ?? listStart;
+  if (start !== origin) {
+    start = origin;
     station = start === 0;
   }
   header();
@@ -589,32 +627,36 @@ function render(auto = true) {
     " 태그" +
     (picks.length ? " " + picks.length : "");
   $("tags").classList.toggle("on", !!picks.length);
-  visible = stops.filter(
-    (p) =>
-      (!saved || hearts.has(p.id)) &&
-      (!cat ||
-        p.cat === cats[cat] ||
-        (cat === 2 && p.tags.includes("보드게임"))) &&
-      (!subcat || p.tags.includes(subcat)) &&
-      (conditions
-        ? eligible(p, conditions, start, true)
-        : [
-            p.name,
-            p.cat,
-            p.address,
-            p.desc,
-            ...p.tags,
-            p.tags.includes("보드게임") ? "보드게임카페" : "",
-            p.tags.includes("볼링") ? "볼링장" : "",
-          ]
-            .join("")
-            .replaceAll(" ", "")
-            .toLowerCase()
-            .includes(q)),
-  );
+  const help = facilityKind(q);
+  if (conditions?.duration != null) {
+    conditions.toStation ||= conditions.origin != null ? start === 0 : station;
+    conditions.duration = Math.min(conditions.duration, maxMinutes);
+  }
+  visible = help
+    ? []
+    : stops.filter(
+        (p) =>
+          (!saved || hearts.has(p.id)) &&
+          inCategory(p) &&
+          (conditions
+            ? eligible(p, conditions, start, true)
+            : [
+                p.name,
+                p.cat,
+                p.address,
+                p.desc,
+                ...p.tags,
+                p.tags.includes("보드게임") ? "보드게임카페" : "",
+                p.tags.includes("볼링") ? "볼링장" : "",
+              ]
+                .join("")
+                .replaceAll(" ", "")
+                .toLowerCase()
+                .includes(q)),
+      );
   const sort = $("sort").selectedIndex;
   visible.sort((a, b) =>
-    sort === 1 || conditions?.origin != null
+    sort === 1 || (sort === 0 && conditions?.origin != null)
       ? routes[start][a.id][0] - routes[start][b.id][0]
       : sort === 2
         ? a.dwell - b.dwell
@@ -667,6 +709,32 @@ function render(auto = true) {
       "<h3>" +
       (saved ? "조건에 맞는 저장 장소가 없어요" : "검색 결과가 없어요") +
       '</h3><button class="soft" onclick="reset()">전체 장소 보기</button></div>';
+  if (!help && !visible.length && conditions?.duration != null) {
+    const available = stops.filter(
+      (p) =>
+        (!saved || hearts.has(p.id)) &&
+        inCategory(p) &&
+        eligible(p, { ...conditions, duration: null }, start, true),
+    );
+    const fastest = fastestVisit(available, start, conditions.toStation);
+    if (fastest) {
+      const { place, total } = fastest;
+      $("list").innerHTML =
+        '<div class="empty"><h3>' +
+        conditions.duration +
+        "분 안에 다녀올 수 있는 곳이 없어요</h3>" +
+        safe(place.name) +
+        " 기준 총 " +
+        total +
+        "분<br>" +
+        safe(timeDetail(place, start, conditions.toStation)) +
+        '<br><button class="soft" onclick="$(\'plan\').click()">코스 조건 바꾸기</button></div>';
+    }
+  }
+  if (help) {
+    $("count").textContent = "편의 정보";
+    $("list").innerHTML = facilityHTML(help);
+  }
   $("list").scrollTop = 0;
   refresh([places[start], places[1 - start], ...visible], false, -1, false);
   if (auto) {

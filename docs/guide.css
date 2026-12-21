@@ -694,6 +694,17 @@ a.kakao-transit.compact {
   }
 }
 
+@media (max-width: 780px) and (max-height: 620px) {
+  body:not(.planning) main {
+    grid-template-rows: clamp(174px, 39%, 220px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 780px) and (max-height: 440px) {
+  body:not(.planning) main {
+    grid-template-rows: 180px minmax(320px, auto);
+    overflow: auto;
+  }
+}
 /* Keep route links clear of the chat launcher in the scrolling bottom sheet. */
 @media (max-width: 780px) and (min-height: 425px) {
   body:not(.planning):has(#subview:not([hidden])) #chat-launch {
@@ -710,4 +721,44 @@ a.kakao-transit.compact {
     font-size: 10px;
     padding: 0 5px;
   }
+}
+
+.facilities {
+  padding: 12px 4px;
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.facilities h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.facilities small {
+  display: block;
+  color: #70685d;
+  font-size: 13px;
+}
+.facility {
+  padding: 14px;
+  border-radius: 15px;
+  background: white;
+  border: 1px solid #eae5db;
+}
+.facility small {
+  margin-bottom: 6px;
+}
+.facility a,
+.step a,
+.chat-place a {
+  display: inline-block;
+  font-size: 13px;
+  color: #a5390f;
+  font-weight: 700;
+  margin: 6px 14px 0 0;
+}
+.chat-place a {
+  flex-basis: 100%;
 }

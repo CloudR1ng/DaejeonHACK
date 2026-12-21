@@ -26,10 +26,29 @@ const loadLocal = (k, fallback) => {
     return fallback;
   }
 };
-let hearts = new Set(loadLocal("hearts", [])),
-  reviews = loadLocal("reviews", {}),
+const storedHearts = loadLocal("hearts", []);
+const storedReviews = loadLocal("reviews", {});
+const validStop = (id) => Number.isInteger(id) && id >= 2 && id < places.length;
+let hearts = new Set(
+    Array.isArray(storedHearts) ? storedHearts.filter(validStop) : [],
+  ),
+  reviews = {},
   picks = [],
   start = 0;
+// Older or malformed entries must not break the map or discard other valid reviews.
+for (const p of stops) {
+  const r = storedReviews?.[p.id];
+  if (!r || !Number.isInteger(r.stars) || r.stars < 1 || r.stars > 5) continue;
+  reviews[p.id] = {
+    stars: r.stars,
+    note: typeof r.note === "string" ? r.note.slice(0, 240) : "",
+    photo:
+      typeof r.photo === "string" &&
+      r.photo.startsWith("data:image/jpeg;base64,")
+        ? r.photo
+        : "",
+  };
+}
 // Nearest-centroid intent model over Korean character n-grams with inverse document frequency.
 const examples = {
   간식: "간식 출출해 간단히 주전부리 먹거리 가볍게 먹을 분식 디저트 군것질 떡볶이 튀김 달달한",
@@ -129,6 +148,7 @@ function optimize(
   must = null,
   priority = "",
   budget = null,
+  origin = start,
 ) {
   const context = profiles(tags);
   tags = activities(tags);
@@ -200,6 +220,6 @@ function optimize(
       path.pop();
     }
   }
-  search(start, 0, 0, 0);
+  search(origin, 0, 0, 0);
   return best;
 }

@@ -6,6 +6,7 @@ const logic = [
   "network.js",
   "recommend.js",
   "conditions.js",
+  "facilities.js",
   "directions.js",
   "discover.js",
 ]
@@ -13,7 +14,7 @@ const logic = [
   .join("\n");
 const app = vm.runInNewContext(
   logic +
-    ";({kakaoTransitURL,tagChoices,tagGroups,activities,profileHits,parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
+    ";({facilityKind,visitTiming,fastestVisit,kakaoTransitURL,tagChoices,tagGroups,activities,profileHits,parseNeeds,eligible,matches,courseMatch,discover,places, infer, optimize, routes, score, walk, hearts, setStart:i=>start=i})",
 );
 const { places, infer, optimize, routes, score, walk, hearts } = app;
 assert.equal(
@@ -107,6 +108,34 @@ const find = (text) => {
   return places.slice(2).filter((p) => app.eligible(p, c, c.origin ?? 0, true));
 };
 assert.equal(find("칼국수").length, 4);
+assert.equal(
+  app.facilityKind("성심당에서 산 빵을 냉장 보관할 수 있는 곳 알려줘"),
+  "bread",
+);
+assert.equal(app.facilityKind("짐 맡길 곳"), "bags");
+assert.equal(app.facilityKind("가까운 화장실"), "toilet");
+assert.equal(app.facilityKind("쉴 만한 곳"), "rest");
+assert.equal(app.facilityKind("냉동 보관"), "unknown");
+assert.equal(app.facilityKind("쉬고 싶은 카페"), "");
+assert.equal(find("캐치테이블").length, 2);
+assert.equal(find("1만원 이하 칼국수 1시간 대전역까지").length, 0);
+const firstNoodles = app.fastestVisit(find("1만원 이하 칼국수"), 0, true);
+assert.equal(firstNoodles.place.name, "김화식당");
+assert.equal(firstNoodles.total, 74);
+assert.equal(score(firstNoodles.place, ["칼국수"]).fit, 50);
+for (const origin of [0, 1])
+  for (const station of [false, true])
+    for (const p of places.slice(2)) {
+      const { total } = app.visitTiming(p, origin, station);
+      const excluded = new Set(places.filter((q) => q !== p).map((q) => q.id));
+      const plan = (mins) =>
+        optimize(mins, [], station, false, excluded, [p.id], "", null, origin);
+      assert.equal(plan(total - 1), null);
+      assert.equal(plan(total).path[0], p);
+    }
+console.log(
+  "OK: chat and planner agree for every stop, origin and station setting at the time limit and one minute below",
+);
 assert(find("보드게임 하고 방탈출하고 사진도 찍고 싶어").length >= 9);
 assert.equal(find("전통업소").length, 2);
 assert.equal(find("외지인 인기").length, 2);
@@ -119,6 +148,15 @@ assert(
 );
 assert(find("1만원 이하 식당 추천해줘").length > 0);
 assert.equal(find("500원 이하 식당").length, 0);
+assert.equal(app.parseNeeds("만 원 이하 식당").budget, 10000);
+assert.equal(app.parseNeeds("1만5천원").budget, 15000);
+assert.equal(app.parseNeeds("8천원 미만").budget, 7999);
+assert.equal(app.parseNeeds("대전역에서 출발").tags.length, 0);
+assert.equal(find("카페 말고 보드게임").length, 4);
+assert(find("카페랑 식당").length > find("카페").length);
+assert.equal(find("30분 방탈출").length, 0);
+assert(!app.courseMatch(places[26], ["실내", "카페"]));
+for (const p of places.slice(2)) assert(find(p.name).includes(p));
 assert(app.parseNeeds("30분 대전역으로 바로 이동").direct);
 const wishes = app.parseNeeds("보드게임 하고 방탈출하고 사진도 찍고 싶어").tags;
 assert.equal(wishes.join(), "보드게임,방탈출,사진");

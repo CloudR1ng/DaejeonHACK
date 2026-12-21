@@ -1,6 +1,6 @@
 // Count a recommendation once when the visitor actually scrolls it into view.
 const historyKey = "impressions";
-const exposure = loadLocal(historyKey, {});
+const exposure = { ...loadLocal(historyKey, {}) };
 const seenCount = (p) => Number(exposure[p.meta.store || p.name]) || 0;
 const impressionJobs = new WeakMap();
 const impressions =

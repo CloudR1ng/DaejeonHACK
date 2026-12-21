@@ -37,41 +37,162 @@
       ["대전역 근처 카페"],
       ["1만원 이하 식당"],
       ["카페 말고 산책"],
+      ["빵 냉장 보관"],
+      ["짐 보관"],
+      ["화장실"],
+      ["휴식 공간"],
     ]);
   }
   function reply(msg) {
     bubble(msg, true);
     input.value = "";
     send.disabled = true;
-    const next = /다른|또 추천|더 보여/.test(msg);
+    const help = facilityKind(msg);
+    if (help) {
+      previous = "";
+      shown.clear();
+      log.insertAdjacentHTML("beforeend", facilityHTML(help));
+      const info = log.lastElementChild;
+      chips([
+        ["빵 냉장 보관"],
+        ["짐 보관"],
+        ["화장실"],
+        ["휴식 공간"],
+        ["새 대화", resetChat],
+      ]);
+      info.scrollIntoView({ block: "start" });
+      return;
+    }
+    const next =
+      /다른|또 추천|더 보여/.test(msg) && !parseNeeds(msg).tags.length;
     const extend =
       previous &&
       (next ||
         (/^(도보|걸어서|그중|거기서|좀 더|그럼|\d)/.test(msg) &&
           !parseNeeds(msg).tags.length));
-    const text = (extend ? previous + " " + msg : msg).slice(-200);
+    const text = (
+      next && previous ? previous : extend ? previous + " " + msg : msg
+    ).slice(-200);
     if (!next) shown.clear();
     if (!next || !previous) previous = text;
     const c = parseNeeds(text),
       origin = c.origin ?? start;
-    const openPlan = (id = null) => {
+    const end = c.toStation || (c.origin != null ? origin === 0 : station);
+    const limit = Math.min(c.duration ?? minutes, maxMinutes);
+    const direct =
+      c.direct ||
+      (c.toStation &&
+        !c.tags.length &&
+        !c.names.length &&
+        c.budget == null &&
+        !c.others.length &&
+        limit <= walk(origin, 1) + 20);
+    const visitTime = (p) => visitTiming(p, origin, end).total;
+    const openPlan = (id = null, extended = null) => {
       chat.close();
       preparePlan(text, id);
-      if (c.direct) directTrip();
+      start = origin;
+      station = end;
+      minutes = extended ?? limit;
+      syncRequestTime();
+      header();
+      if (direct) directTrip();
+      else if (extended) result();
       else planner();
     };
-    const pool = stops.filter(
+    const candidates = stops.filter(
       (p) =>
         !shown.has(p.id) &&
         eligible(p, c, origin) &&
-        (!c.names.length || c.names.includes(p.id)) &&
-        (!c.duration ||
-          walk(origin, p.id) +
-            p.dwell +
-            (c.toStation ? walk(p.id, 1) + 10 : 0) <=
-            c.duration) &&
-        courseMatch(p, c.tags),
+        (c.names.includes(p.id) ||
+          ((!c.names.length || c.sequence) && courseMatch(p, c.tags))),
     );
+    // Named stops are mandatory together. Check their combined time and budget before offering a route.
+    if (
+      !direct &&
+      !next &&
+      c.names.length &&
+      (c.names.length > 1 || c.sequence)
+    ) {
+      const excluded = new Set(
+        stops
+          .filter((p) => !c.names.includes(p.id) || !eligible(p, c, origin))
+          .map((p) => p.id),
+      );
+      const tryNamed = (mins) =>
+        optimize(
+          mins,
+          c.tags,
+          end,
+          false,
+          excluded,
+          c.names,
+          "",
+          c.budget,
+          origin,
+        );
+      const path = tryNamed(limit);
+      const longer = path || tryNamed(maxMinutes);
+      const need = longer && longer.elapsed + (end ? 10 : 0);
+      const first = bubble(
+        longer
+          ? longer.path.map((p) => p.name).join(" → ") +
+              "\n도보 " +
+              longer.walking +
+              "분 + 체류 " +
+              (longer.elapsed - longer.walking) +
+              "분" +
+              (end ? " + 대전역 도착 여유 10분" : "") +
+              " · 총 " +
+              need +
+              "분" +
+              (path ? "" : " (" + (need - limit) + "분 부족)")
+          : "지정한 장소를 모두 포함하기 어려워요. 시간, 예산과 방문 조건을 바꿔 보세요.",
+      );
+      chips([
+        ...(path
+          ? [["조건으로 코스 짜기", () => openPlan()]]
+          : longer
+            ? [[need + "분으로 늘려 코스 보기", () => openPlan(null, need)]]
+            : []),
+        ["조건 바꾸기", () => openPlan()],
+        ["새 대화", resetChat],
+      ]);
+      first.scrollIntoView({ block: "start" });
+      return;
+    }
+    const pool = candidates.filter((p) => visitTime(p) <= limit);
+    if (
+      !direct &&
+      !next &&
+      !pool.length &&
+      candidates.length &&
+      c.names.length < 2
+    ) {
+      const { place: p, total: need } = fastestVisit(candidates, origin, end);
+      const first = bubble(
+        limit +
+          "분 안에 다녀올 수 있는 곳이 없어요. 가장 짧은 " +
+          p.name +
+          " 코스도 " +
+          need +
+          "분이 필요해요.\n" +
+          timeDetail(p, origin, end) +
+          "\n" +
+          (priceText(p) ? priceText(p) + " · " : "") +
+          (need - limit) +
+          "분 부족",
+      );
+      chips([
+        ...(need <= maxMinutes
+          ? [[need + "분으로 늘려 코스 보기", () => openPlan(p.id, need)]]
+          : []),
+        ["조건 바꾸기", () => openPlan()],
+        ["새 대화", resetChat],
+      ]);
+      first.scrollIntoView({ block: "start" });
+      return;
+    }
     pool.sort(
       (a, b) =>
         score(b, c.tags).fit - score(a, c.tags).fit ||
@@ -86,8 +207,19 @@
     }
     const results = [...new Set([...ranked, ...pool])].slice(0, 3);
     const first = bubble(
-      c.direct
-        ? "대전역까지 도보 약 " + walk(origin, 1) + "분이에요."
+      direct
+        ? origin === 1
+          ? "이미 출발지가 대전역이에요."
+          : "대전역까지 도보 약 " +
+            walk(origin, 1) +
+            "분이에요." +
+            (walk(origin, 1) > limit
+              ? " 남은 " +
+                limit +
+                "분보다 " +
+                (walk(origin, 1) - limit) +
+                "분 더 걸려요."
+              : " 도착 후 " + (limit - walk(origin, 1)) + "분 남아요.")
         : !results.length
           ? next
             ? "이 조건에서는 다른 후보가 없어요."
@@ -96,14 +228,14 @@
               (c.budget != null ? " 가격 자료가 있는 메뉴만 찾아요." : "")
           : places[origin].name +
             " 출발 · " +
-            (describeNeeds(c) || "가까운 장소") +
+            (describeNeeds({ ...c, duration: limit }) || "가까운 장소") +
             "\n" +
             (c.tags.length > 1
               ? "활동별 후보예요. 코스에서 꼭 넣을 활동을 고를 수 있어요."
               : "이런 곳은 어때요?"),
     );
     const recorded = new Set();
-    if (!c.direct)
+    if (!direct)
       for (const p of results) {
         shown.add(p.id);
         const el = document.createElement("div");
@@ -116,11 +248,11 @@
           '</strong><span class="stop-intro">' +
           safe(p.desc) +
           "</span><small>" +
-          p.tags[0] +
-          " · 도보 " +
-          walk(origin, p.id) +
+          (priceText(p) ? priceText(p) + " · " : "") +
+          "총 " +
+          visitTime(p) +
           "분<br>" +
-          (priceText(p) || "체류 " + p.dwell + "분") +
+          timeDetail(p, origin, end) +
           '</small></span></button><button class="add">코스에 담기</button>';
         el.firstChild.onclick = () => {
           chat.close();
@@ -128,15 +260,23 @@
             start = origin;
             station = start === 0;
           }
-          detail(p.id);
+          detail(p.id, true, c.tags);
         };
         el.lastChild.onclick = () => openPlan(p.id);
+        if (catchLink(p)) el.insertAdjacentHTML("beforeend", catchLink(p));
         log.append(el);
         watchRecommendation(el, p, recorded);
       }
     chips([
-      [c.direct ? "직행 경로 보기" : "조건으로 코스 짜기", () => openPlan()],
-      ...(pool.length > 3 && !c.direct
+      [
+        direct
+          ? "직행 경로 보기"
+          : results.length
+            ? "조건으로 코스 짜기"
+            : "조건 바꾸기",
+        () => openPlan(),
+      ],
+      ...(pool.length > 3 && !direct
         ? [["다른 곳 보기", () => reply("다른 곳")]]
         : []),
       ["새 대화", resetChat],

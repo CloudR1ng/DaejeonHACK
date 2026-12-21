@@ -46,6 +46,13 @@ function bindPicture(initial = "") {
         ratio = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
       canvas.width = Math.max(1, Math.round(bmp.width * ratio));
       canvas.height = Math.max(1, Math.round(bmp.height * ratio));
+      if (Math.min(canvas.width, canvas.height) < 160) {
+        bmp.close();
+        field.value = "";
+        message.textContent =
+          "사진이 너무 작아요. 가로와 세로가 각각 160px 이상인 사진을 골라 주세요.";
+        return;
+      }
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -56,7 +63,6 @@ function bindPicture(initial = "") {
       showPic();
     } catch {
       field.value = "";
-      photo = "";
       showPic();
       message.textContent = "12MB 이하 JPG, PNG, WebP 사진을 다시 골라 주세요.";
     } finally {

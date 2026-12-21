@@ -11,13 +11,29 @@ const back = (label = "장소 목록", action = "showList()") =>
   ico("ChevronLeft", 17) +
   label +
   "</button>";
-function detail(id, auto = true) {
+let detailTags = [];
+function detail(id, auto = true, context = null) {
+  if (context) detailTags = [...context];
+  else if (view !== "detail" || auto) {
+    const fromPlan = ["result", "planner"].includes(
+      view === "detail" ? active : view,
+    );
+    detailTags = fromPlan
+      ? [...planTags]
+      : [
+          ...new Set([
+            ...picks,
+            ...(subcat ? [subcat] : []),
+            ...(structuredSearch($("query").value)?.tags || []),
+          ]),
+        ];
+  }
   document.body.classList.remove("planning");
   if (view !== "detail") active = view;
   view = "detail";
   header();
   const p = places[id],
-    s = score(p),
+    s = score(p, detailTags),
     r = reviews[id],
     src = Array.isArray(p.src) ? p.src : source[p.src];
   const tags = p.tags.map((t) => "<span>#" + t + "</span>").join("");
@@ -91,10 +107,10 @@ function detail(id, auto = true) {
         )
         .join("") +
       "<p>" +
-      (picks.length
+      (detailTags.length
         ? "일치 태그 · " +
           ([...s.matched, ...s.relevant].join(", ") || "없음") +
-          (profiles(picks).length
+          (profiles(detailTags).length
             ? "<br>활동 40점과 연령대·동행 10점으로 계산해요."
             : "")
         : "취향 태그 선택 전에는 기본 25점이에요.") +
@@ -166,9 +182,17 @@ function review(id) {
   };
 }
 function saveReview(id, r) {
-  if (r) reviews[id] = r;
-  else delete reviews[id];
-  save("reviews", reviews);
+  const updated = { ...reviews };
+  if (r) updated[id] = r;
+  else delete updated[id];
+  if (!save("reviews", updated)) {
+    const msg = $("pic-message");
+    msg.textContent =
+      "저장 공간이 부족하거나 브라우저 저장이 차단됐어요. 사진을 빼거나 브라우저의 저장 설정을 변경해 주세요.";
+    msg.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  reviews = updated;
   $("modal").close();
   detail(id, false);
 }
@@ -195,8 +219,13 @@ function showPriority() {
     "</select>";
   $("priority").onchange = (e) => (priority = e.target.value);
 }
+const maxMinutes = 240;
+let planStart = 0,
+  planStation = true;
 function preparePlan(text, pinned = null, filters = null, tags = []) {
   const c = parseNeeds(text);
+  planStart = filters?.query && c.origin != null ? listStart : start;
+  planStation = planStart === start ? station : planStart === 0;
   inherited = filters;
   priority = "";
   must = pinned;
@@ -212,33 +241,90 @@ function preparePlan(text, pinned = null, filters = null, tags = []) {
     header();
   }
   if (c.toStation) station = true;
-  if (c.duration > 0) minutes = Math.min(c.duration, 240);
+  if (c.duration != null) minutes = Math.min(c.duration, maxMinutes);
 }
 function includeStop(id) {
-  preparePlan("", id);
+  preparePlan("", id, null, detailTags);
   planner();
 }
+function listFilter(q) {
+  const conditions = q ? structuredSearch(q) : null;
+  // The time slider and saved-only checkbox can change after opening the planner.
+  const pool = conditions
+    ? stops.filter(
+        (p) =>
+          inCategory(p) &&
+          eligible(p, { ...conditions, duration: null }, start, true),
+      )
+    : q
+      ? visible
+      : stops.filter(inCategory);
+  return cat || q
+    ? {
+        query: q,
+        label: [cats[cat], subcat, q].filter(Boolean).join(" · "),
+        ids: new Set(pool.map((p) => p.id)),
+      }
+    : null;
+}
 $("plan").onclick = () => {
+  if (view === "planner") {
+    $("wish").focus();
+    return;
+  }
+  if (view === "result" || view === "direct") {
+    planner();
+    return;
+  }
   const q = $("query").value.trim();
-  const filters =
-    cat || q
-      ? {
-          label: [cats[cat], subcat, q].filter(Boolean).join(" · "),
-          ids: new Set(visible.map((p) => p.id)),
-        }
-      : null;
+  if (facilityKind(q)) {
+    preparePlan(q);
+    return result();
+  }
+  const filters = listFilter(q);
   preparePlan(q, null, filters, [...picks, ...(subcat ? [subcat] : [])]);
   only = saved;
   planner();
 };
+function syncRequestTime() {
+  const c = parseNeeds(request);
+  if (c.duration == null || c.duration === minutes) return;
+  const items = Array.from(
+    request.matchAll(
+      /(?:(?:\d+|한|두|세|네)\s*시간\s*(?:반)?\s*)?\d+\s*분|(?:\d+|한|두|세|네)\s*시간(?:\s*반)?/g,
+    ),
+  );
+  for (const m of items.reverse()) {
+    const changed =
+      request.slice(0, m.index) +
+      minutes +
+      "분" +
+      request.slice(m.index + m[0].length);
+    const updated = parseNeeds(changed);
+    if (updated.duration === minutes && updated.foot === c.foot) {
+      request = changed;
+      return;
+    }
+  }
+}
+function refreshPlanControls(c) {
+  $("plan-start").textContent = places[start].name;
+  $("end").checked = station;
+  $("needs").textContent =
+    describeNeeds({ ...c, tags: [], duration: null }) +
+    (c.duration > maxMinutes ? " · 최대 4시간까지 계산해요." : "");
+  const time = $("time");
+  time.min = Math.min(30, minutes);
+  time.value = minutes;
+  $("mins").textContent = minutes + "분";
+  $("min-label").textContent = time.min + "분";
+}
 function planner() {
   view = "planner";
   document.body.classList.add("planning");
   show(
     back() +
-      "<h2>어떤 하루를 보낼까요?</h2><p>" +
-      places[start].name +
-      "에서 걸어서 갈 수 있는 코스를 찾아요.</p>" +
+      '<h2>어떤 하루를 보낼까요?</h2><p><span id="plan-start"></span>에서 걸어서 갈 수 있는 코스를 찾아요.</p>' +
       (inherited
         ? '<button class="soft full" id="drop-filter">' +
           safe(inherited.label) +
@@ -262,9 +348,9 @@ function planner() {
       '</div><label id="priority-box"></label>' +
       '<h3>남은 시간 <em id="mins">' +
       minutes +
-      '분</em></h3><input id="time" type="range" aria-label="남은 시간" min="30" max="240" step="5" value="' +
+      '분</em></h3><input id="time" type="range" aria-label="남은 시간" min="30" max="240" step="1" value="' +
       minutes +
-      '"><div class="spread faint">30분<span>4시간</span></div>' +
+      '"><div class="spread faint"><span id="min-label">30분</span><span>4시간</span></div>' +
       '<label class="tick"><input type="checkbox" id="end" ' +
       (station ? "checked" : "") +
       ">대전역 도착 후 10분 여유 두기</label>" +
@@ -285,33 +371,44 @@ function planner() {
       preparePlan("");
       planner();
     };
-  $("needs").textContent = describeNeeds({ ...parseNeeds(request), tags: [] });
+  refreshPlanControls(parseNeeds(request));
   $("wish").oninput = (e) => {
-    const prev = parseNeeds(request).tags;
+    const before = parseNeeds(request);
+    const prev = before.tags;
     const manualTags = planTags.filter((t) => !prev.includes(t));
     request = e.target.value;
+    if (inherited?.query && inherited.query !== request.trim()) {
+      inherited = listFilter("");
+      if (inherited)
+        $("drop-filter").firstChild.textContent =
+          inherited.label +
+          " · 검색 결과 " +
+          inherited.ids.size +
+          "곳에서 선택 ";
+      else $("drop-filter").remove();
+    }
     const c = parseNeeds(request);
     planTags = [...new Set([...manualTags, ...c.tags])].filter(
       (t) => !c.avoid.includes(t),
     );
     showPriority();
-    $("needs").textContent = describeNeeds({ ...c, tags: [] });
-    if (c.toStation) {
-      station = true;
-      $("end").checked = true;
+    if (before.origin !== c.origin || before.toStation !== c.toStation) {
+      start = c.origin ?? planStart;
+      station = c.toStation || (c.origin != null ? start === 0 : planStation);
+      header();
     }
-    if (c.duration != null && c.duration > 0 && c.duration <= 240) {
-      minutes = c.duration;
-      $("time").value = minutes;
-      $("mins").textContent = minutes + "분";
-    }
+    if (c.duration != null && c.duration !== before.duration)
+      minutes = Math.min(c.duration, maxMinutes);
+    refreshPlanControls(c);
     $("intent").innerHTML = tagButtons("plan");
   };
   $("time").oninput = (e) => {
     minutes = +e.target.value;
     $("mins").textContent = minutes + "분";
+    syncRequestTime();
+    $("wish").value = request;
   };
-  $("end").onchange = (e) => (station = e.target.checked);
+  $("end").onchange = (e) => (planStation = station = e.target.checked);
   if ($("only")) $("only").onchange = (e) => (only = e.target.checked);
   $("generate").onclick = () => {
     excluded.clear();
@@ -354,10 +451,24 @@ function directTrip() {
 function requestedStops(names = parseNeeds(request).names) {
   return [...new Set([...names, ...(must === null ? [] : [must])])];
 }
+let courseState = null;
 function result(resume = false) {
+  if (resume && courseState) {
+    start = courseState.start;
+    station = courseState.station;
+    header();
+  }
   document.body.classList.remove("planning");
   view = "result";
   if (!resume) {
+    syncRequestTime();
+    const help = facilityKind(request);
+    if (help) {
+      view = "facilities";
+      show(back("조건 바꾸기", "planner()") + facilityHTML(help));
+      refresh([places[0], places[1]]);
+      return;
+    }
     const c = { ...parseNeeds(request), tags: planTags };
     if (c.origin != null) {
       start = c.origin;
@@ -396,19 +507,79 @@ function result(resume = false) {
       !only
     )
       return directTrip();
+    courseState = { start, station };
     beginDiscovery(lastPlan);
   }
   const top = back("조건 바꾸기", "planner()");
   if (!lastPlan) {
     const requested = requestedStops();
     const single = requested.length === 1 ? places[requested[0]] : null;
+    const fastest =
+      requested.length <= 1 &&
+      (activities(planTags).length || single || inherited || only)
+        ? fastestVisit(
+            stops.filter(
+              (p) =>
+                !excluded.has(p.id) &&
+                (!single || p === single) &&
+                (!only || hearts.has(p.id)) &&
+                (!priority || matches(p, priority)),
+            ),
+            start,
+            station,
+          )
+        : null;
+    const longer =
+      !fastest &&
+      minutes < maxMinutes &&
+      (requested.length || activities(planTags).length || only || inherited)
+        ? optimize(
+            maxMinutes,
+            planTags,
+            station,
+            only,
+            excluded,
+            requested,
+            priority,
+            parseNeeds(request).budget,
+          )
+        : null;
+    const needed = fastest
+      ? fastest.total <= maxMinutes
+        ? fastest.total
+        : 0
+      : longer
+        ? longer.elapsed + (station ? 10 : 0)
+        : 0;
     show(
       top +
         "<h2>조건에 맞는 코스가 없어요</h2><p>" +
-        safe(describeNeeds({ ...parseNeeds(request), tags: planTags })) +
-        "</p><p>남은 시간을 늘리거나 태그와 저장 조건을 바꿔 보세요." +
-        (station ? " 대전역까지 걷는 시간과 여유 10분도 포함돼요." : "") +
+        safe(
+          describeNeeds({
+            ...parseNeeds(request),
+            tags: planTags,
+            duration: minutes,
+          }),
+        ) +
+        "</p><p>" +
+        (fastest
+          ? safe(fastest.place.name) +
+            " 기준 총 " +
+            fastest.total +
+            "분 · " +
+            (fastest.total - minutes) +
+            "분 부족<br>" +
+            safe(timeDetail(fastest.place, start, station))
+          : "남은 시간을 늘리거나 태그와 저장 조건을 바꿔 보세요." +
+            (station ? " 대전역까지 걷는 시간과 여유 10분도 포함돼요." : "")) +
         "</p>" +
+        (needed
+          ? '<button class="soft full" id="extend-time" onclick="minutes=' +
+            needed +
+            ';result()">' +
+            needed +
+            "분으로 늘려 코스 보기</button>"
+          : "") +
         (single && !excluded.has(single.id)
           ? '<div class="transit-origin">' +
             safe(places[start].name) +
@@ -450,6 +621,7 @@ function result(resume = false) {
         "</div>" +
         (priceText(p) ? '<div class="price">' + priceText(p) + "</div>" : "") +
         (badgeText(p) ? '<span class="seal">' + badgeText(p) + "</span>" : "") +
+        catchLink(p) +
         (match.length ? "<em>" + match.join(" · ") + "</em>" : "") +
         "</div>" +
         (p.id > 1
